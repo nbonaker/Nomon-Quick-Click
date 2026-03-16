@@ -1,3 +1,3 @@
 <?php
-    header('Location: html/keyboard.html');
+    header('Location: html/oneclick.html');
 ?>

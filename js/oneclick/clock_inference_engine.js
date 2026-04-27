@@ -40,6 +40,55 @@ export class Entropy {
 }
 
 /**
+ * Running Gaussian model of the user's click-time delay, trained on word commits (Enter presses).
+ * Replaces the KDE retro-training-on-Space approach used in the standard Nomon variant: in OneClick
+ * we get a clean ground-truth signal only on Enter (the user committing a word), so the data is too
+ * sparse to populate a KDE but suffices for a Gaussian.
+ *
+ * mu, sigma2 are updated via decayed EMA. get_offset() returns 0 until n_samples >= bootstrap_n.
+ * log_likelihood(yin) gives the Gaussian log-density used to score letter clocks.
+ */
+export class UserDelayModel {
+    constructor() {
+        this.mu = 0.05;
+        this.sigma2 = 0.0144;
+        this.n_samples = 0;
+        this.lambda = 0.9;
+        this.sigma2_min = 0.0025;
+        this.bootstrap_n = 5;
+        this.last_update = null;
+    }
+
+    update(dt) {
+        this.last_update = { mu: this.mu, sigma2: this.sigma2, n_samples: this.n_samples };
+        var mu_old = this.mu;
+        this.mu = this.lambda * this.mu + (1 - this.lambda) * dt;
+        var diff = dt - mu_old;
+        this.sigma2 = this.lambda * this.sigma2 + (1 - this.lambda) * diff * diff;
+        if (this.sigma2 < this.sigma2_min) this.sigma2 = this.sigma2_min;
+        this.n_samples += 1;
+    }
+
+    rollback() {
+        if (this.last_update !== null) {
+            this.mu = this.last_update.mu;
+            this.sigma2 = this.last_update.sigma2;
+            this.n_samples = this.last_update.n_samples;
+            this.last_update = null;
+        }
+    }
+
+    get_offset() {
+        return this.n_samples >= this.bootstrap_n ? this.mu : 0;
+    }
+
+    log_likelihood(yin) {
+        var diff = yin - this.mu;
+        return -0.5 * Math.log(2 * Math.PI * this.sigma2) - (diff * diff) / (2 * this.sigma2);
+    }
+}
+
+/**
  * Helper class for the main ClockInference class. Initializes and maintains the kernel density estimation of the user's click-time distribution.
  * @param {number} time_rotate - The rotation period in seconds of the clocks.
  * @param {Object|null} past_data - Object containing previous data from the KDE from the prior session, if no past data then null.
@@ -226,6 +275,7 @@ export class ClockInference {
 
         this.n_hist = Math.min(200, Math.floor(Math.log(0.02) / Math.log(this.kde.damp)));
 
+        this.delay_model = new UserDelayModel();
     }
 
     /**
@@ -237,11 +287,7 @@ export class ClockInference {
      * @returns {number} - returns the likelihood that a clock will be chosen.
      */
     get_score_inc(yin) {
-        var index = Math.floor(config.num_divs_click * (yin / this.time_rotate + 0.5)) % config.num_divs_click;
-        if (this.kde.Z != 0) {
-            return Math.log(this.kde.dens_li[index] / this.kde.Z);
-        }
-        return 1;
+        return this.delay_model.log_likelihood(yin);
     }
 
     /**
@@ -347,13 +393,6 @@ export class ClockInference {
             best_word = "";
         }
         this.parent.update_text(this.parent.typed.concat(best_word).concat(" "));
-        
-        for (let i = 0; i < this.clock_locs.length; i++) {
-            let j = kconfig.key_chars.indexOf(best_word[i]);
-            if (j !== -1) {
-                this.inc_score_inc(this.clock_locs[i][j]);
-            }
-        }
 
         this.observations = [];
         this.clock_locs = [];

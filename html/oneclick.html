@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html>
-<title>Nomon Keyboard</title>
+<title>Oneclick Nomon Keyboard</title>
 <link rel="icon"
       type="image/png"
       href="../icon.png">
@@ -107,6 +107,68 @@ label {
 }
 
 </style>
+
+<style>
+#instructions-overlay {
+    position: fixed;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    background: rgba(0, 0, 0, 0.5);
+    z-index: 1000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+#instructions-box {
+    background: white;
+    border-radius: 8px;
+    padding: 40px 50px;
+    max-width: 600px;
+    width: 90%;
+    box-shadow: 0 4px 20px rgba(0,0,0,0.4);
+    font-family: Helvetica, sans-serif;
+    text-align: center;
+}
+#instructions-box h2 {
+    font-size: 1.8em;
+    margin-bottom: 20px;
+}
+#instructions-box p {
+    font-size: 1.1em;
+    color: #555;
+    margin-bottom: 30px;
+}
+#instructions-box .dismiss-hint {
+    font-size: 0.95em;
+    color: #888;
+    margin-top: 20px;
+}
+</style>
+
+<div id="instructions-overlay">
+    <div id="instructions-box">
+        <h2>Welcome to One Click Nomon! </h2>
+        <p>In this version, you only need to press the <strong>space bar</strong> once to select a letter: press it when the clock is aligned at noon for the letter you want. As you select letters, a list of predicted words will appear in the box at the bottom-right of your screen. Once you see your desired word, press the <strong>Enter</strong> key when the clock is aligned at noon for that word to select it. </p>
+        <div class="dismiss-hint">Press <strong>space bar</strong> to exit this instruction panel.</div>
+    </div>
+</div>
+
+<script>
+    (function() {
+        function dismissOverlay(e) {
+            if (e.code === 'Space') {
+                var overlay = document.getElementById('instructions-overlay');
+                if (overlay && overlay.style.display !== 'none') {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    overlay.style.display = 'none';
+                    document.removeEventListener('keydown', dismissOverlay, true);
+                }
+            }
+        }
+        document.addEventListener('keydown', dismissOverlay, true);
+    })();
+</script>
 
 <body scroll="no" style="overflow: hidden">
 

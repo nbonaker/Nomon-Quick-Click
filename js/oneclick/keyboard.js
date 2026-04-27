@@ -322,10 +322,15 @@ class Keyboard{
                     if (this.bc.clock_inf.observations.length == 0 && this.typed_versions.length > 0) {
                         this.typed = this.typed_versions.pop();
                         this.textbox.draw_text(this.typed);
+                        this.bc.clock_inf.delay_model.rollback();
                     }
                 } else {
                     console.log("typed: ", this.typed);
                     this.update_text(this.typed.concat(this.lm.all_options[word_index].text).concat(" "));
+                    var dt = this.word_bc.clock_inf.last_selected_loc;
+                    if (typeof dt === "number") {
+                        this.bc.clock_inf.delay_model.update(dt);
+                    }
                 }
                 this.bc.clock_inf.observations = [];
                 this.lm.update_words(this.typed, []);

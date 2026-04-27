@@ -294,8 +294,11 @@ export class ClockInference {
         }
         this.clock_locs.push(clock_locs);
         console.log("locs", clock_locs)
-        return clock_locs.reduce((bestIdx, curr, i, array) =>
-            Math.abs(curr) < Math.abs(array[bestIdx]) ? i : bestIdx, 0);
+        var offset = this.parent.bc.clock_inf.delay_model.get_offset();
+        var winner = clock_locs.reduce((bestIdx, curr, i, array) =>
+            Math.abs(curr - offset) < Math.abs(array[bestIdx] - offset) ? i : bestIdx, 0);
+        this.last_selected_loc = clock_locs[winner];
+        return winner;
     }
 
     /**
@@ -320,19 +323,21 @@ export class ClockInference {
     }
 
     get_closest_clock(time_diff_in) {
-        var min = 0;
+        var offset = this.parent.bc.clock_inf.delay_model.get_offset();
+        var minDist = Infinity;
         var minIndex = 0;
         for (var index in this.clocks_li) {
             var clock = this.clocks_li[index];
             var time_in = this.clock_util.cur_hours[clock] * this.time_rotate /
                 this.clock_util.num_divs_time + time_diff_in - this.time_rotate * config.frac_period;
 
-            if (time_in < min) {
-                min = time_in;
+            var dist = Math.abs(time_in - offset);
+            if (dist < minDist) {
+                minDist = dist;
                 minIndex = index;
             }
         }
-        return minIndex
+        return minIndex;
     }
 
     format_observations() {
@@ -354,13 +359,6 @@ export class ClockInference {
             best_word = "";
         }
         this.parent.update_text(this.parent.typed.concat(best_word).concat(" "));
-        
-        for (let i = 0; i < this.clock_locs.length; i++) {
-            let j = kconfig.key_chars.indexOf(best_word[i]);
-            if (j !== -1) {
-                this.inc_score_inc(this.clock_locs[i][j]);
-            }
-        }
 
         this.observations = [];
         this.clock_locs = [];

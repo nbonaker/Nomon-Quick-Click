@@ -130,9 +130,10 @@ export class BroderClocks {
         this.clock_inf.handicap_cscores(is_win, is_start);
         top_score = this.clock_inf.cscores[this.clock_inf.sorted_inds[0]];
 
+        var clockgrid = this.parent.clockgrid;
         for (var i in this.clock_inf.clocks_li) {
-            clock_ind = this.clock_inf.clocks_li[i];
-            clock = this.parent.clockgrid.clocks[clock_ind];
+            var letter_idx = this.clock_inf.clocks_li[i];
+            clock = clockgrid.clocks[clockgrid.get_letter_clock_index(letter_idx)];
 
             clock.highlighted = true;
             clock.draw_face();

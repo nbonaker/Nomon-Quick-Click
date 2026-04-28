@@ -1,4 +1,5 @@
 import * as config from './config.js';
+import * as kconfig from './kconfig.js';
 
 /**
  * Helper class to construct an array where the lowest-valued indices are spaced the farthest from one another. Used to
@@ -72,7 +73,8 @@ export class ClockUtil{
 
         this.cur_hours = [];
         this.clock_angles = [];
-        for (var i = 0; i < 5; i++){
+        var n_total = kconfig.key_chars.length * kconfig.n_pred + 1;
+        for (var i = 0; i < n_total; i++){
             this.cur_hours.push(0.0);
             this.clock_angles.push(0.0);
         }
@@ -134,11 +136,13 @@ export class ClockUtil{
             this.clock_angles[clock] = this.hl.hour_locs[this.cur_hours[clock]];
         }
 
-        var clocks = this.bc.parent.wordgrid.clocks;
+        var clockgrid = this.bc.parent.clockgrid;
+        var wordgrid = this.bc.parent.wordgrid;
         for (clock_ind in this.clock_inf.clocks_li){
-            var clock_index = this.clock_inf.clocks_li[clock_ind];
-            clock = clocks[clock_index];
-            var angle = this.hl.hour_locs[this.cur_hours[clock_index]];
+            var word_index = this.clock_inf.clocks_li[clock_ind];
+            clock = clockgrid.get_clock_for_word_logical_index(word_index, wordgrid);
+            if (!clock || clock.filler) continue;
+            var angle = this.hl.hour_locs[this.cur_hours[word_index]];
             clock.angle = angle[0];
             clock.draw_hand();
         }

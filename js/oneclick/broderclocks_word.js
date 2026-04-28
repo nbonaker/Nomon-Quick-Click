@@ -29,16 +29,6 @@ export class BroderClocks {
     }
 
     /**
-     * triggered by a switch-press event in the main keyboard class. Updates the clock posteriors and the histogram
-     * given the information in the new click.
-     * @param {float} time_in - The epoch-timestamp in ms that the user clicked their switch.
-     */
-    select(time_in) {
-        var clock_index = this.clock_inf.get_closest_clock(time_in - this.latest_time);
-        this.parent.select_word(clock_index);
-    }
-
-    /**
      * Continues the select process after the word cache promise has loaded
      * @param results {Array} - array of length 5 specifying the setup for the new round:
      * @param {Array<number>} results.0 - the clocks turned on given the new word predictions
@@ -65,8 +55,8 @@ export class BroderClocks {
         this.num_selects = 0;
     }
 
-    select(time_in) {
-        return this.clock_inf.select_word(time_in - this.latest_time);
+    select(time_in, valid_indices) {
+        return this.clock_inf.select_word(time_in - this.latest_time, valid_indices);
     }
 
     /**
@@ -125,10 +115,12 @@ export class BroderClocks {
         this.clock_inf.handicap_cscores(is_win, is_start);
         top_score = this.clock_inf.cscores[this.clock_inf.sorted_inds[0]];
 
+        var clockgrid = this.parent.clockgrid;
+        var wordgrid = this.parent.wordgrid;
         for (var i in this.clock_inf.clocks_li) {
             clock_ind = this.clock_inf.clocks_li[i];
-            clock = this.parent.clockgrid.clocks[clock_ind];
-
+            clock = clockgrid.get_clock_for_word_logical_index(clock_ind, wordgrid);
+            if (!clock || clock.filler) continue;
             clock.highlighted = true;
             clock.draw_face();
         }

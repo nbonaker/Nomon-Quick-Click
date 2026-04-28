@@ -27,3 +27,9 @@ export var alpha_target_layout = [['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i'],
 export var pause_length = 2000;
 
 export var num_words = 4;
+
+/**
+ * Number of inline word-prediction clocks per starting letter.
+ * @type {number}
+ */
+export var n_pred = 5;

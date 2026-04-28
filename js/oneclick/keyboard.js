@@ -220,7 +220,12 @@ class Keyboard{
             kconfig.alpha_target_layout, kconfig.key_chars);
         this.textbox = new widgets.Textbox(this.output_canvas);
 
-        this.wordgrid = new widgets.WordGrid(this.clockface_canvas_word, this.clockhand_canvas_word, this.output_canvas, kconfig.num_words+1);
+        // The WordGrid now hosts only the lower-right "UNDO" clock; word predictions live inline
+        // under each starting-letter cell on the main ClockGrid.
+        this.wordgrid = new widgets.WordGrid(this.clockface_canvas_word, this.clockhand_canvas_word, this.output_canvas, 1);
+        this.gaussian_plot = new widgets.GaussianPlot(this.output_canvas);
+        this.valid_word_indices = [];
+        this.words_by_letter = {};
 
 
         if (this.in_info_screen){
@@ -315,27 +320,45 @@ class Keyboard{
         if (document.hasFocus()) {
             this.play_audio();
             if (!this.in_info_screen && !this.in_finished_screen) {
-                var time_in = Date.now() / 1000;
-                var word_index = this.word_bc.select(time_in);
+                if (!this.full_init || !this.word_bc) return;
+                if (!this.valid_word_indices || this.valid_word_indices.length === 0) return;
 
-                if (word_index === kconfig.num_words) {
+                var time_in = Date.now() / 1000;
+                var winner = this.word_bc.select(time_in, this.valid_word_indices);
+                var undo_index = this.word_bc.clock_inf.undo_clock_index;
+
+                if (winner === undo_index) {
                     if (this.bc.clock_inf.observations.length == 0 && this.typed_versions.length > 0) {
                         this.typed = this.typed_versions.pop();
                         this.textbox.draw_text(this.typed);
                         this.bc.clock_inf.delay_model.rollback();
+                        this.refresh_gaussian_plot();
                     }
                 } else {
-                    console.log("typed: ", this.typed);
-                    this.update_text(this.typed.concat(this.lm.all_options[word_index].text).concat(" "));
+                    var n_pred = kconfig.n_pred;
+                    var letter_idx = Math.floor(winner / n_pred);
+                    var slot = winner % n_pred;
+                    var letter = kconfig.key_chars[letter_idx];
+                    var bucket = (this.words_by_letter && this.words_by_letter[letter]) || [];
+                    var picked = bucket[slot];
+                    if (!picked || !picked.text) return;
+                    this.update_text(this.typed.concat(picked.text).concat(" "));
                     var dt = this.word_bc.clock_inf.last_selected_loc;
                     if (typeof dt === "number") {
                         this.bc.clock_inf.delay_model.update(dt);
+                        this.refresh_gaussian_plot();
                     }
                 }
                 this.bc.clock_inf.observations = [];
                 this.lm.update_words(this.typed, []);
             }
         }
+    }
+
+    refresh_gaussian_plot(){
+        if (!this.gaussian_plot || !this.bc || !this.bc.clock_inf || !this.bc.clock_inf.delay_model) return;
+        var m = this.bc.clock_inf.delay_model;
+        this.gaussian_plot.update(m.mu, m.sigma2, m.n_samples);
     }
 
     /**
@@ -376,16 +399,54 @@ class Keyboard{
     }
 
     /**
+     * Groups the top LM options by first character (lowercased), capped at kconfig.n_pred per letter.
+     * Stores result on `this.words_by_letter` and pushes the layout into the inline clockgrid.
+     */
+    update_inline_word_clocks(){
+        try {
+            var top = (this.lm.all_options || []).slice(0, 10);
+            var words_by_letter = {};
+            for (var i = 0; i < top.length; i++){
+                var w = top[i];
+                if (!w || !w.text || typeof w.text !== "string") continue;
+                var letter = w.text.charAt(0).toLowerCase();
+                if (!words_by_letter[letter]) words_by_letter[letter] = [];
+                if (words_by_letter[letter].length < kconfig.n_pred){
+                    words_by_letter[letter].push(w);
+                }
+            }
+            // Build valid_word_indices = populated inline slot logical indices, plus undo.
+            var valid = [];
+            for (var letter_idx = 0; letter_idx < kconfig.key_chars.length; letter_idx++){
+                var l = kconfig.key_chars[letter_idx];
+                var n = (words_by_letter[l] || []).length;
+                for (var slot = 0; slot < n; slot++){
+                    valid.push(letter_idx * kconfig.n_pred + slot);
+                }
+            }
+            if (this.full_init && this.word_bc){
+                valid.push(this.word_bc.clock_inf.undo_clock_index);
+            }
+            this.words_by_letter = words_by_letter;
+            this.valid_word_indices = valid;
+            this.clockgrid.update_word_clocks(words_by_letter);
+        } catch (e) {
+            console.error("[oneclick] update_inline_word_clocks failed:", e);
+        }
+    }
+
+    /**
      * Triggers the process of redrawing the word clocks and labels after the Language Model updates.
      */
     on_word_load(){
         if (!this.full_init) {
             this.continue_init();
         }
-        
+
         if (this.lm.full_word_update_complete) {
             this.textbox.draw_text(this.typed, this.lm.all_options[0].text, this.bc.clock_inf.observations.length);
         }
+        this.update_inline_word_clocks();
         this.wordgrid.update(this.lm.all_options);
 
         this.bc.continue_select();
@@ -829,15 +890,15 @@ class Keyboard{
         this.clockhand_canvas.calculate_size();
         this.clockgrid.clocks = [];
         this.clockgrid.generate_layout();
-        for (var clock_ind in this.clockgrid.clocks){
-            var clock = this.clockgrid.clocks[clock_ind];
-            if (clock != null){
-                clock.draw_face();
-            }
+        this.clockgrid.draw_all_faces();
+        if (this.lm && this.lm.all_options){
+            this.update_inline_word_clocks();
         }
 
         this.output_canvas.calculate_size(this.keygrid_canvas.screen_height);
         this.wordgrid.calculate_size();
+        this.gaussian_plot.calculate_size();
+        this.refresh_gaussian_plot();
         this.textbox.calculate_size();
 
         if (this.in_info_screen){

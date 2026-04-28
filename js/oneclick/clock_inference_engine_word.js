@@ -198,9 +198,14 @@ export class ClockInference {
         this.parent = parent;
         this.bc = bc;
         this.clock_util = new clock_util.ClockUtil(this.parent, this.bc, this);
+        var n_letters = kconfig.key_chars.length;
+        var n_pred = kconfig.n_pred;
+        this.n_inline = n_letters * n_pred;
+        this.undo_clock_index = this.n_inline;
+
         this.clocks_li = [];
         this.cscores = [];
-        for (var i = 0; i < 5; i++) {
+        for (var i = 0; i <= this.n_inline; i++) {
             this.clocks_li.push(i);
             this.cscores.push(0);
         }
@@ -280,25 +285,28 @@ export class ClockInference {
         return result;
     }
 
-    select_word(time_diff_in) {
-        var clock_locs = [];
-        for (var i in this.cscores) {
-            clock_locs.push(0);
-        }
-        for (var index in this.clocks_li) {
-            var clock = this.clocks_li[index];
+    select_word(time_diff_in, valid_indices) {
+        // valid_indices: logical clock indices to consider (populated word slots + undo).
+        // Falls back to all clocks_li if not provided.
+        var indices = (valid_indices && valid_indices.length > 0) ? valid_indices : this.clocks_li;
+        var offset = this.parent.bc.clock_inf.delay_model.get_offset();
+
+        var bestIdx = indices[0];
+        var bestDist = Infinity;
+        var bestLoc = 0;
+        for (var i = 0; i < indices.length; i++) {
+            var clock = indices[i];
             var time_in = this.clock_util.cur_hours[clock] * this.time_rotate /
                 this.clock_util.num_divs_time + time_diff_in - this.time_rotate * config.frac_period;
-
-            clock_locs[clock] = time_in;
+            var dist = Math.abs(time_in - offset);
+            if (dist < bestDist) {
+                bestDist = dist;
+                bestIdx = clock;
+                bestLoc = time_in;
+            }
         }
-        this.clock_locs.push(clock_locs);
-        console.log("locs", clock_locs)
-        var offset = this.parent.bc.clock_inf.delay_model.get_offset();
-        var winner = clock_locs.reduce((bestIdx, curr, i, array) =>
-            Math.abs(curr - offset) < Math.abs(array[bestIdx] - offset) ? i : bestIdx, 0);
-        this.last_selected_loc = clock_locs[winner];
-        return winner;
+        this.last_selected_loc = bestLoc;
+        return bestIdx;
     }
 
     /**

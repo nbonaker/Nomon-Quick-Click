@@ -55,7 +55,7 @@ export class UserDelayModel {
         this.n_samples = 0;
         this.lambda = 0.9;
         this.sigma2_min = 0.0025;
-        this.bootstrap_n = 5;
+        this.bootstrap_n = 3;
         this.last_update = null;
     }
 

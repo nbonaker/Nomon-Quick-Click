@@ -134,11 +134,11 @@ export class ClockUtil{
             this.clock_angles[clock] = this.hl.hour_locs[this.cur_hours[clock]];
         }
 
-        var clocks = this.bc.parent.clockgrid.clocks;
+        var clockgrid = this.bc.parent.clockgrid;
         for (clock_ind in this.clock_inf.clocks_li){
-            var clock_index = this.clock_inf.clocks_li[clock_ind];
-            clock = clocks[clock_index];
-            var angle = this.hl.hour_locs[this.cur_hours[clock_index]];
+            var letter_idx = this.clock_inf.clocks_li[clock_ind];
+            clock = clockgrid.clocks[clockgrid.get_letter_clock_index(letter_idx)];
+            var angle = this.hl.hour_locs[this.cur_hours[letter_idx]];
             clock.angle = angle[0];
             clock.draw_hand();
         }

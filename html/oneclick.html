@@ -147,13 +147,15 @@ label {
 
 <div id="instructions-overlay">
     <div id="instructions-box">
-        <h2>Welcome to One Click Nomon! </h2>
-        <p>In this version, you only need to press the <strong>space bar</strong> once to select a letter: press it when the clock is aligned at noon for the letter you want. As you select letters, a list of predicted words will appear in the box at the bottom-right of your screen. Once you see your desired word, press the <strong>Enter</strong> key when the clock is aligned at noon for that word to select it. </p>
-        <div class="dismiss-hint">Press <strong>space bar</strong> to exit this instruction panel.</div>
+        <h2>Welcome to Nomon QuickClick! </h2>
+        <p>In this version, you only need to press the <strong>Space bar</strong> once to select a letter: press it when the clock is aligned at noon for the letter you want. As you select letters, a list of predicted words will appear in the box at the bottom-right of your screen. Once you see your desired word, press the <strong>Enter</strong> key when the clock is aligned at noon for that word to select it. </p>
+        <div class="dismiss-hint">
+          Press <strong>Space bar</strong> to start typing, or press <strong>Enter</strong> to watch a demo first.
+        </div>
     </div>
 </div>
 
-<script>
+<!-- <script>
     (function() {
         function dismissOverlay(e) {
             if (e.code === 'Space') {
@@ -168,6 +170,29 @@ label {
         }
         document.addEventListener('keydown', dismissOverlay, true);
     })();
+</script> -->
+
+<script>
+    (function() {
+        function handleOverlayKey(e) {
+            var overlay = document.getElementById('instructions-overlay');
+            if (!overlay || overlay.style.display === 'none') return;
+
+            if (e.code === 'Space') {
+                e.preventDefault();
+                e.stopPropagation();
+                overlay.style.display = 'none';
+                document.removeEventListener('keydown', handleOverlayKey, true);
+            } else if (e.code === 'Enter') {
+                e.preventDefault();
+                e.stopPropagation();
+                overlay.style.display = 'none';
+                document.removeEventListener('keydown', handleOverlayKey, true);
+                window.location.href = 'oneclick_tutorial.html';
+            }
+        }
+        document.addEventListener('keydown', handleOverlayKey, true);
+      })();
 </script>
 
 <body scroll="no" style="overflow: hidden">
@@ -189,7 +214,9 @@ label {
           </select>
     </div>
     <div>
-        <label for="checkbox"
+        <!-- Learn/Pause/TTS are hidden from the UI but kept in the DOM so keyboard.js
+             can still read their .checked state. Delete the style attribute to show one again. -->
+        <label for="checkbox" style="display: none;"
           onmousedown="event.preventDefault()"
           onclick="
             console.log('label:click');
@@ -210,7 +237,7 @@ label {
           />
         <b>Learn</b>
         </label>
-        <label for="checkbox"
+        <label for="checkbox" style="display: none;"
           onmousedown="event.preventDefault()"
           onclick="
             console.log('label:click');
@@ -230,6 +257,27 @@ label {
             "
           />
         <b>Pause</b>
+        </label>
+        <label for="checkbox" style="display: none;"
+          onmousedown="event.preventDefault()"
+          onclick="
+            console.log('label:click');
+            if (this === event.target) {
+              console.log('label === event.target');
+              console.log('label:click preventDefault()');
+              // prevent focus and click
+              event.preventDefault();
+              // call click on the labeled control
+              this.control && this.control.click();
+            }
+          ">
+          <input id="checkbox_tts" type="checkbox"
+            onmousedown="event.preventDefault()"
+            onclick="
+              console.log('checkbox:click', `checked = ${this.checked}`);
+            "
+          />
+        <b>TTS</b>
         </label>
         <label for="checkbox"
           onmousedown="event.preventDefault()"
@@ -251,27 +299,6 @@ label {
             "
           />
         <b>Sound</b>
-        </label>
-        <label for="checkbox"
-          onmousedown="event.preventDefault()"
-          onclick="
-            console.log('label:click');
-            if (this === event.target) {
-              console.log('label === event.target');
-              console.log('label:click preventDefault()');
-              // prevent focus and click
-              event.preventDefault();
-              // call click on the labeled control
-              this.control && this.control.click();
-            }
-          ">
-          <input id="checkbox_tts" type="checkbox"
-            onmousedown="event.preventDefault()"
-            onclick="
-              console.log('checkbox:click', `checked = ${this.checked}`);
-            "
-          />
-        <b>TTS</b>
         </label>
     </div>
 </div>

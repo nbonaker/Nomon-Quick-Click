@@ -1,0 +1,1418 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Tutorial - How to Use Nomon QuickClick</title>
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  font-family: Arial, sans-serif;
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  min-height: 100vh;
+  padding: 20px 20px 60px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+}
+header { text-align: center; color: white; width: 100%; }
+header h1 { font-size: 24px; margin-bottom: 4px; }
+header p  { font-size: 13px; opacity: 0.85; }
+.section {
+  background: white;
+  border-radius: 14px;
+  box-shadow: 0 4px 24px rgba(0,0,0,0.2);
+  padding: 22px 30px;
+  width: min(820px, 100%);
+}
+.sec-title   { font-size: 19px; font-weight: bold; color: #764ba2; margin-bottom: 8px; }
+.description { font-size: 14px; line-height: 1.6; color: #444; margin-bottom: 10px; }
+.demo {
+  background: #eeeeee;
+  border: 1px solid #dcdcdc;
+  border-radius: 10px;
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 100px;
+  margin-bottom: 10px;
+  overflow-x: auto;
+  gap: 10px;
+}
+.instr {
+  background: #ede7f6;
+  border: 1px solid #b39ddb;
+  border-radius: 8px;
+  padding: 9px 13px;
+  font-size: 14px;
+  font-weight: bold;
+  color: #764ba2;
+  text-align: center;
+}
+.result-msg {
+  font-size: 15px; font-weight: bold;
+  padding: 8px 12px; border-radius: 8px; margin-bottom: 8px; text-align: center;
+}
+.result-msg.success { background: #e8f5e9; color: #2e7d32; }
+.result-msg.failure { background: #ffebee; color: #c62828; }
+.hidden { display: none !important; }
+
+.legend { display: flex; gap: 22px; justify-content: center; align-items: center; }
+.legend-item { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.key {
+  min-width: 54px; height: 36px; padding: 0 10px;
+  border-radius: 8px; border: 1px solid #64b5f6; border-bottom-width: 3px;
+  background: #e3f2fd; display: flex; align-items: center; justify-content: center;
+  font-weight: bold; font-size: 13px; color: #0056ff;
+}
+.key.enter { border-color: #66bb6a; background: #e8f5e9; color: #1b5e20; }
+.legend-item span.lbl { font-size: 12px; color: #555; max-width: 110px; text-align: center; }
+
+.clock-col { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.aim-label { font-size: 12px; font-weight: bold; color: #e65100; height: 14px; }
+.aim-label.dim { color: transparent; }
+.clock-row { display: flex; gap: 22px; justify-content: center; align-items: flex-start; flex-wrap: wrap; }
+.clock-grid-2x2 {
+  display: grid;
+  grid-template-columns: repeat(2, auto);
+  gap: 18px 30px;
+  justify-content: center;
+  align-items: start;
+}
+
+/* Keyboard cell: a letter's own box, matching the real keyboard's white bordered
+   grid cells. Any predicted/completed words for that letter stack below its main
+   clock inside the same box, exactly like the real per-cell word slots. */
+.kb-cell {
+  background: #ffffff;
+  border: 2px solid #000000;
+  border-radius: 6px;
+  padding: 10px 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+.cell-header {
+  font-family: Helvetica, sans-serif; font-size: 13px; font-weight: 700; color: #000;
+  text-align: center; width: 100%;
+}
+.cell-main { display: flex; flex-direction: row; align-items: center; gap: 8px; }
+.cell-main.cell-inline { gap: 14px; }
+.cell-inline-divider { width: 1px; align-self: stretch; background: #ddd; }
+.cell-words {
+  display: flex; flex-direction: column; gap: 6px;
+  padding-top: 8px; margin-top: 2px; border-top: 1px solid #ddd; width: 100%;
+}
+.cell-words.no-border { border-top: none; padding-top: 0; margin-top: 0; }
+.cell-words.hidden { display: none; }
+.cell-word-slot { display: flex; flex-direction: row; align-items: center; gap: 6px; }
+.cell-word-slot.placeholder { visibility: hidden; }
+.slot-block { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; }
+
+.clock-wrap { position: relative; border-radius: 50%; }
+.clock-wrap.big { width: 110px; height: 110px; }
+.clock-wrap.target {
+  animation: pulse-glow 1.1s ease-in-out infinite;
+}
+@keyframes pulse-glow {
+  0%, 100% { box-shadow: 0 0 0 4px rgba(255,145,0,0.28), 0 0 10px 3px rgba(255,145,0,0.35); }
+  50%      { box-shadow: 0 0 0 7px rgba(255,145,0,0.5), 0 0 20px 7px rgba(255,145,0,0.6); }
+}
+.check-badge {
+  position: absolute; top: -6px; right: -6px; width: 18px; height: 18px;
+  border-radius: 50%; background: #00c853; color: #fff; font-size: 11px; font-weight: bold;
+  display: flex; align-items: center; justify-content: center;
+  box-shadow: 0 1px 4px rgba(0,0,0,0.3);
+}
+.check-badge.word { width: 13px; height: 13px; font-size: 8px; }
+.check-badge.letter { background: #0056ff; }
+
+@keyframes miss-shake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-6px); }
+  40% { transform: translateX(6px); }
+  60% { transform: translateX(-4px); }
+  80% { transform: translateX(4px); }
+}
+.miss-flash {
+  animation: miss-shake 0.4s ease;
+  box-shadow: 0 0 0 6px rgba(198,40,40,0.55);
+}
+
+.letter-label {
+  font-family: Helvetica, sans-serif; font-size: 20px; font-weight: 700; color: #000;
+}
+.letter-label.word { font-size: 13px; }
+
+.output-line {
+  font-family: 'Courier New', monospace; font-size: 20px; color: #333;
+  background: #fafafa; border: 1px solid #ddd; border-radius: 8px;
+  padding: 10px 16px; min-height: 30px; width: 100%; text-align: left;
+}
+.output-line .flagged, .kb-textbox .flagged { color: #c62828; font-weight: bold; transition: opacity 0.4s ease; }
+.output-line .flagged.fading, .kb-textbox .flagged.fading { opacity: 0; }
+
+/* Realistic mock of the bottom strip of the real keyboard, used on the undo slides:
+   the text box on the left, and on the right the Undo box stacked above the End of
+   Word box — the same arrangement as WordGrid + EowGrid in the live keyboard. */
+.kb-bottom { display: flex; gap: 14px; align-items: stretch; width: 100%; }
+.kb-textbox {
+  flex: 1; background: #fff; border: 2px solid #000; border-radius: 6px;
+  padding: 14px 16px; font-family: 'Courier New', monospace; font-size: 21px;
+  color: #000; line-height: 1.45; word-break: break-word;
+}
+.kb-textbox .grey { color: #888; font-style: italic; transition: opacity 0.4s ease; }
+.kb-textbox .grey .sel { text-decoration: underline; }
+.kb-textbox .grey.fading { opacity: 0; }
+.kb-cursor { color: #000; font-style: normal; animation: cursor-blink 1.06s step-end infinite; }
+@keyframes cursor-blink { 0%, 50% { opacity: 1; } 50.01%, 100% { opacity: 0; } }
+
+.kb-side { width: 240px; flex: none; display: flex; flex-direction: column; gap: 10px; }
+.kb-undo-box, .kb-eow-box {
+  background: #fff; border: 2px solid #000; border-radius: 6px; padding: 10px 12px;
+}
+.kb-undo-box { display: flex; align-items: center; }
+.kb-eow-box { display: flex; flex-direction: column; gap: 4px; }
+.kb-eow-title {
+  font-family: Helvetica, sans-serif; font-size: 13px; font-weight: 700; color: #000;
+  text-align: center; padding-bottom: 4px; border-bottom: 1px solid #ddd;
+}
+.letter-label .hint { font-weight: 700; }
+.letter-label .hint.italic { font-weight: 400; font-style: italic; }
+.kb-note {
+  font-family: Helvetica, sans-serif; font-size: 12px; color: #666;
+  font-style: italic; text-align: center;
+}
+
+.cta-btn {
+  display: inline-block; margin-top: 4px; padding: 10px 20px;
+  background: #0056ff; color: white; border-radius: 8px; text-decoration: none;
+  font-weight: bold; font-size: 14px;
+}
+.restart-link { font-size: 12px; color: #888; text-decoration: underline; cursor: pointer; }
+
+/* Static preview of the real screen: the 4x7 keyboard grid (26 letters + apostrophe +
+   the click-timing plot) on top, and below it the text box with the Undo and End of Word
+   boxes beside it. Used on the mini-keyboard intro slide in place of a screenshot. */
+.full-kb-preview { display: flex; flex-direction: column; align-items: center; gap: 14px; }
+.full-kb-screen { display: flex; flex-direction: column; gap: 12px; }
+.full-kb-grid { display: flex; flex-direction: column; gap: 6px; }
+.full-kb-row { display: flex; gap: 6px; }
+.full-kb-cell {
+  width: 46px; height: 46px;
+  border: 2px solid #0056ff;
+  border-radius: 8px;
+  display: flex; align-items: center; justify-content: center;
+  font-family: Helvetica, sans-serif; font-size: 18px; font-weight: 700; color: #000;
+  background: #fff;
+}
+/* Last grid cell: no longer a letter or the EOW box — it holds the live plot of your
+   click timing (bell curve + mean marker), matching GaussianPlot in the real keyboard. */
+.full-kb-cell.timing { border-color: #bbb; padding: 3px; }
+.full-kb-cell.timing svg { display: block; }
+
+/* The output area below the grid: text box on the left, right column on the right. */
+.full-kb-output { display: flex; gap: 8px; height: 94px; }
+.full-kb-textbox {
+  flex: 1; border: 2px solid #bbb; border-radius: 8px; background: #fff;
+  padding: 8px 10px; font-family: Helvetica, sans-serif; font-size: 13px; color: #999;
+}
+.full-kb-textbox .cursor { color: #000; }
+.full-kb-sidecol { width: 100px; display: flex; flex-direction: column; gap: 8px; }
+.full-kb-side-box {
+  border: 2px solid #bbb; border-radius: 8px; background: #fff;
+  font-family: Helvetica, sans-serif; font-size: 11px; color: #666;
+  display: flex; align-items: center; justify-content: center;
+}
+.full-kb-side-box.undo { height: 25px; font-weight: 700; }
+.full-kb-side-box.eow {
+  flex: 1; border-color: #00aa44; flex-direction: column;
+  align-items: stretch; justify-content: flex-start; padding: 4px 5px; gap: 2px;
+}
+.full-kb-side-title { font-size: 9px; font-weight: 700; color: #00aa44; text-align: center; }
+.full-kb-slot { display: flex; align-items: center; gap: 4px; }
+.full-kb-slot .dot {
+  width: 8px; height: 8px; border-radius: 50%;
+  border: 1.5px solid #00aa44; background: #fff; flex: none;
+}
+.full-kb-slot .bar { height: 4px; border-radius: 2px; background: #d8d8d8; }
+.full-kb-caption { font-size: 12px; color: #666; text-align: center; max-width: 460px; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>How to Use Nomon QuickClick</h1>
+  <p>To type, you will use two different buttons: Space and Enter.</p>
+  <div style="margin-top:8px;display:flex;align-items:center;justify-content:center;gap:6px;">
+    <span style="font-size:12px;color:rgba(255,255,255,0.85);">Slow</span>
+    <input type="range" id="tut-speed" min="0" max="3" step="1" value="1"
+           style="width:110px;accent-color:white;cursor:pointer;">
+    <span style="font-size:12px;color:rgba(255,255,255,0.85);">Fast</span>
+  </div>
+</header>
+
+<div id="s0" class="section">
+  <div class="sec-title">Welcome!</div>
+  <div class="description">
+    Nomon QuickClick utilizes two switches to enable fast typing. The switches are activated by using two kinds of presses:
+  </div>
+  <div class="demo">
+    <div class="legend">
+      <div class="legend-item">
+        <div class="key">Space</div>
+        <span class="lbl">picks a letter</span>
+      </div>
+      <div class="legend-item">
+        <div class="key enter">Enter</div>
+        <span class="lbl">finishes a word</span>
+      </div>
+    </div>
+  </div>
+  <div class="instr" id="s0-msg">Press Space to continue</div>
+</div>
+
+<div id="s1" class="section hidden">
+  <div class="sec-title">Meet the Clock</div>
+  <div class="description">
+    Every option on the keyboard has a spinning clock. To select an option, press your switch when the hand is close to noon (pointing straight up).
+    Unlike some switch keyboards, <strong>one good press</strong> is all it takes. <strong>The clock's color tells you which press to use</strong>: blue clocks are selected with a Space and green clocks are selected with an Enter.
+  </div>
+  <div class="demo">
+    <div class="clock-col">
+      <div class="aim-label">aim here</div>
+      <div class="clock-wrap big target" id="s1-wrap">
+        <canvas id="s1-canvas" width="110" height="110"></canvas>
+        <span class="check-badge hidden letter" id="s1-check">&#10003;</span>
+      </div>
+    </div>
+  </div>
+  <div class="instr" id="s1-msg">Press Space as close to noon as possible</div>
+</div>
+
+<div id="s2" class="section hidden">
+  <div class="sec-title">A Note About This Demo</div>
+  <div class="description">
+    Normally, QuickClick displays a full keyboard with every letter of the alphabet. To keep this
+    tutorial simple, we'll just be working with a <strong>mini keyboard</strong> containing four
+    letters for demonstration purposes.
+  </div>
+  <div class="demo">
+    <div class="full-kb-preview">
+      <div class="full-kb-screen">
+      <div class="full-kb-grid">
+        <div class="full-kb-row">
+          <div class="full-kb-cell">a</div>
+          <div class="full-kb-cell">b</div>
+          <div class="full-kb-cell">c</div>
+          <div class="full-kb-cell">d</div>
+          <div class="full-kb-cell">e</div>
+          <div class="full-kb-cell">f</div>
+          <div class="full-kb-cell">g</div>
+        </div>
+        <div class="full-kb-row">
+          <div class="full-kb-cell">h</div>
+          <div class="full-kb-cell">i</div>
+          <div class="full-kb-cell">j</div>
+          <div class="full-kb-cell">k</div>
+          <div class="full-kb-cell">l</div>
+          <div class="full-kb-cell">m</div>
+          <div class="full-kb-cell">n</div>
+        </div>
+        <div class="full-kb-row">
+          <div class="full-kb-cell">o</div>
+          <div class="full-kb-cell">p</div>
+          <div class="full-kb-cell">q</div>
+          <div class="full-kb-cell">r</div>
+          <div class="full-kb-cell">s</div>
+          <div class="full-kb-cell">t</div>
+          <div class="full-kb-cell">u</div>
+        </div>
+        <div class="full-kb-row">
+          <div class="full-kb-cell">v</div>
+          <div class="full-kb-cell">w</div>
+          <div class="full-kb-cell">x</div>
+          <div class="full-kb-cell">y</div>
+          <div class="full-kb-cell">z</div>
+          <div class="full-kb-cell">&#39;</div>
+          <div class="full-kb-cell timing" title="click timing plot">
+            <svg width="38" height="38" viewBox="0 0 24 24" aria-hidden="true">
+              <line x1="1" y1="19" x2="23" y2="19" stroke="#ccc" stroke-width="1"/>
+              <line x1="10" y1="4" x2="10" y2="19" stroke="#ccc" stroke-width="1" stroke-dasharray="2 2"/>
+              <path d="M1 19 C 7 19, 9 5, 13 5 C 17 5, 19 19, 23 19"
+                    fill="none" stroke="#0067ff" stroke-width="1.5"/>
+              <line x1="13" y1="6" x2="13" y2="19" stroke="#cc0000" stroke-width="1"/>
+            </svg>
+          </div>
+        </div>
+      </div>
+      <div class="full-kb-output">
+        <div class="full-kb-textbox">your typed text appears here<span class="cursor">|</span></div>
+        <div class="full-kb-sidecol">
+          <div class="full-kb-side-box undo">UNDO</div>
+          <div class="full-kb-side-box eow">
+            <div class="full-kb-side-title">End of Word</div>
+            <div class="full-kb-slot"><span class="dot"></span><span class="bar" style="width:50px;"></span></div>
+            <div class="full-kb-slot"><span class="dot"></span><span class="bar" style="width:38px;"></span></div>
+            <div class="full-kb-slot"><span class="dot"></span><span class="bar" style="width:56px;"></span></div>
+            <div class="full-kb-slot"><span class="dot"></span><span class="bar" style="width:32px;"></span></div>
+          </div>
+        </div>
+      </div>
+      </div>
+      <div class="full-kb-caption">The real keyboard: 26 letters + apostrophe, each with its own clock, plus a plot of your click timing in the last cell. Below sits the text box, with the Undo box and the green End of Word box &mdash; which holds the completed words you can insert &mdash; beside it.</div>
+    </div>
+  </div>
+  <div class="instr" id="s2-msg">Press Space to continue</div>
+</div>
+
+<div id="s3" class="section hidden">
+  <div class="sec-title">Getting Started Spelling a Word</div>
+  <div class="description">
+    Real words are spelled one letter at a time. Every letter has its own box on the keyboard,
+    each with a clock inside. Look at the box with the letter you want to write. 
+    Press Space when the its clock is at noon. For example, let's try and spell the word <strong>NAB</strong>.
+  </div>
+  <div class="demo">
+    <div class="clock-row clock-grid-2x2" id="s3-row"></div>
+  </div>
+  <div class="instr" id="s3-msg">Press Space when the highlighted clock is at noon</div>
+</div>
+
+<div id="s4" class="section hidden">
+  <div class="sec-title">Keep Selecting Letters</div>
+  <div class="description">
+    Keep going, one letter at a time. As you click, QuickClick reads your whole sequence of letter clicks and starts guessing complete words. 
+    QuickClick can handle some off-timed clicks, just keep writing and trust the process! Sometimes you'll type every letter, and sometimes a
+    word will be ready before you finish. We'll demonstrate both paths for typing a completed word. Currently, we're practicing typing every letter of NAB. 
+    After, we'll do an example where a word is guessed early.
+  </div>
+  <div class="demo">
+    <div class="clock-row clock-grid-2x2" id="s4-row"></div>
+  </div>
+  <div class="instr" id="s4-msg">Press Space when the highlighted clock is at noon</div>
+</div>
+
+<div id="s5" class="section hidden">
+  <div class="sec-title">Path 1: Type Every Letter</div>
+  <div class="description">
+    Keep pressing Space until every letter is selected. Finish
+    N-A-B by pressing Space on the last letter, just like before.
+  </div>
+  <div class="demo">
+    <div class="clock-row clock-grid-2x2" id="s5-row"></div>
+  </div>
+  <div class="instr" id="s5-msg">Press Space when the highlighted clock is at noon</div>
+</div>
+
+<div id="s6" class="section hidden">
+  <div class="sec-title">Press Enter to Insert a Word</div>
+  <div class="description">
+    On the interactive keyboard, the End of Word box (next to the text box) holds four
+    word-level clocks (green): the top three are completed word predictions, and the
+    bottom one is the literal letter-by-letter reading of your clicks, which is often
+    gibberish. Once every letter is selected with a Space press, your goal word should be
+    displayed in this box. Press <strong>Enter</strong> &mdash; timed the same way as
+    Space &mdash; on your word to insert it into the text box.
+  </div>
+  <div class="demo">
+    <div class="clock-row" id="s6-row"></div>
+  </div>
+  <div class="output-line" id="s6-output">&nbsp;</div>
+  <div class="instr" id="s6-msg">Press Enter when the highlighted clock is at noon</div>
+</div>
+
+<div id="s7" class="section hidden">
+  <div class="sec-title">Path 2: Completing a Word Early</div>
+  <div class="description">
+    Now the other path. Let's spell a new word, <strong>BANANA</strong> &mdash; but this time you
+    won't need to finish selecting each letter. Start the same way as before: press Space to type the
+    first letter, B.
+  </div>
+  <div class="demo">
+    <div class="clock-row clock-grid-2x2" id="s7-row"></div>
+  </div>
+  <div class="instr" id="s7-msg">Press Space when the highlighted clock is at noon</div>
+</div>
+
+<div id="s8" class="section hidden">
+  <div class="sec-title">Path 2: One More Letter</div>
+  <div class="description">
+    Good &mdash; B is selected. Press Space again for the next letter, A.
+  </div>
+  <div class="demo">
+    <div class="clock-row clock-grid-2x2" id="s8-row"></div>
+  </div>
+  <div class="instr" id="s8-msg">Press Space when the highlighted clock is at noon</div>
+</div>
+
+<div id="s9" class="section hidden">
+  <div class="sec-title">Word Predictions Appear</div>
+  <div class="description">
+    B and A have been selected. All four letter boxes are still there, just like before &mdash; but now two
+    word predictions have appeared: <strong>BANANA</strong> in the N box, and
+    <strong>ABBA</strong> in the B box. You don't have to press the remaining letters: press
+    <strong>Enter</strong> on BANANA now to insert it right away. Notice that you only have 
+    to look at the box with the letter you want to type, in this case, the N box.
+  </div>
+  <div class="demo">
+    <div class="clock-row clock-grid-2x2" id="s9-row"></div>
+  </div>
+  <div class="output-line" id="s9-output">&nbsp;</div>
+  <div class="instr" id="s9-msg">Press Enter when the highlighted clock is at noon</div>
+</div>
+
+<div id="s10" class="section hidden">
+  <div class="sec-title">Mistakes Happen</div>
+  <div class="description">
+    Before we fix a mistake, here is a closer look at the bottom of the real keyboard: the
+    text box on the left, and the <strong>Undo</strong> clock above the
+    <strong>End of Word</strong> box on the right.
+  </div>
+  <div class="description">
+    The words in <strong>black</strong>, to the left of the blinking cursor, are
+    <strong>committed</strong> &mdash; you inserted them with Enter and they are really part of
+    your text. Anything in <em>grey italics</em> to the right of the cursor is only QuickClick's
+    current best guess. It is <strong>not</strong> committed, and it keeps changing as you click.
+  </div>
+  <div class="description">
+    Undo always tells you what it would take back. Here it reads <strong>UNDO can</strong>,
+    because CAN was the last word you inserted. The End of Word box is empty right now:
+    you haven't pressed Space since that word went in, so there is nothing yet to insert.
+    Its clocks appear as soon as you start clicking letters.
+  </div>
+  <div class="demo">
+    <div id="s10-row" style="width:100%;"></div>
+  </div>
+  <div class="instr" id="s10-msg">Press Space to continue</div>
+</div>
+
+<div id="s11" class="section hidden">
+  <div class="sec-title">Oops! How to Undo</div>
+  <div class="description">
+    So let's fix that mistake. CAN went into your text by accident, and Undo is offering to
+    take it back: <strong>UNDO can</strong>. Undo is always there, whichever path you took to
+    type the word. Press Enter on the Undo clock and CAN will disappear from the text box,
+    leaving <strong>nab banana</strong> behind.
+  </div>
+  <div class="demo">
+    <div id="s11-row" style="width:100%;"></div>
+  </div>
+  <div class="instr" id="s11-msg">Press Enter when the Undo clock is at noon</div>
+</div>
+
+<div id="s12" class="section hidden">
+  <div class="sec-title">Undo Before You Insert a Word</div>
+  <div class="description">
+    Undo isn't only for a word you've already inserted into the text box. Sometimes, after pressing Space
+    for every letter, your goal word still doesn't show up in the End of Word box.
+    For example, here your goal word was NAB, but it isn't among the options.
+    Perhaps your click timing was just a little off.
+  </div>
+  <div class="description">
+    Notice that nothing new has been committed: <strong>nab banana</strong> is still all the black
+    text, and your attempt shows up as the underlined grey guess <em>cab</em> to the right of the
+    cursor. Because there are letter clicks waiting, Undo now reads <strong>UNDO to cursor</strong>
+    &mdash; pressing Enter on it clears the attempt so you can spell the word again.
+  </div>
+  <div class="description">
+    Notice also the bottom clock in the End of Word box. It shows the letters closest to each of your
+    clicks instead of QuickClick's best guess, so it is often gibberish. If you click quite carefully
+    it could be what you want, but usually you can just ignore it.
+  </div>
+  <div class="demo">
+    <div id="s12-row" style="width:100%;"></div>
+  </div>
+  <div class="instr" id="s12-msg">Press Enter when the Undo clock is at noon</div>
+</div>
+
+<div id="s13" class="section hidden">
+  <div class="sec-title">Ready to Try!</div>
+  <div class="description">
+    That's it: <strong>Space</strong> to pick letters, <strong>Enter</strong> to insert a word into the text box 
+    (whether you finished spelling it or not) or undo a mistake. Everything else &mdash;
+    word predictions, error correction &mdash; happens automatically.
+  </div>
+  <div class="demo" style="flex-direction:column;gap:14px;">
+    <a class="cta-btn" href="https://oneclick.dev.nomon.app/" target="_blank" rel="noopener">Try the real QuickClick prototype &rarr;</a>
+    <span class="restart-link" id="restart-link">Restart this tutorial</span>
+  </div>
+  <div class="instr" id="s13-msg">Press Space to try the real prototype</div>
+</div>
+
+<script>
+const NOON = -Math.PI / 2;
+const NOON_TOL = 0.38;
+const SPEED_MULTS  = [0.5, 1.0, 1.5, 2.0];
+let speedMult = 1.0;
+
+function periodFor(step) { return step === 1 ? 4 : 3; }
+function omegaFor(step)  { return 2 * Math.PI / periodFor(step) * speedMult; }
+function normAngle(a)    { return ((a % (2*Math.PI)) + 3*Math.PI) % (2*Math.PI) - Math.PI; }
+
+function initSpeed() {
+  const saved = parseFloat(localStorage.getItem('nomonSpeed'));
+  const idx   = SPEED_MULTS.indexOf(saved);
+  if (idx >= 0) { speedMult = saved; document.getElementById('tut-speed').value = idx; }
+  document.getElementById('tut-speed').addEventListener('input', e => {
+    const i = parseInt(e.target.value);
+    speedMult = SPEED_MULTS[i];
+    localStorage.setItem('nomonSpeed', speedMult);
+  });
+}
+
+const KIND_COLORS = { letter: '#0056ff', word: '#00aa44', flagged: '#c62828' };
+const MAIN_SIZE = 70, MAIN_R = 25;
+const WORD_SIZE = 46, WORD_R = 15;
+
+function drawClock(ctx, cx, cy, r, handAngle, kind) {
+  ctx.clearRect(cx-r-6, cy-r-6, (r+6)*2, (r+6)*2);
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, 2*Math.PI);
+  ctx.fillStyle = '#ffffff';
+  ctx.fill();
+  const col = KIND_COLORS[kind] || '#000000';
+  ctx.strokeStyle = col;
+  ctx.lineWidth = r/5;
+  ctx.stroke();
+  const na = normAngle(handAngle);
+  ctx.beginPath(); ctx.lineCap = 'round';
+  ctx.moveTo(cx+Math.cos(na)*r*0.7, cy+Math.sin(na)*r*0.7);
+  ctx.lineTo(cx-Math.cos(na)*r*0.1, cy-Math.sin(na)*r*0.1);
+  ctx.strokeStyle = col; ctx.lineWidth = r/5; ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(cx, cy); ctx.lineTo(cx, cy-r*0.925);
+  ctx.strokeStyle = '#ff0000'; ctx.lineWidth = r/10; ctx.stroke();
+}
+
+function revealNext(id) {
+  const el = document.getElementById(id);
+  el.classList.remove('hidden');
+  setTimeout(() => el.scrollIntoView({behavior:'smooth', block:'start'}), 80);
+}
+function resetMsg(id, txt) {
+  const el = document.getElementById(id);
+  el.textContent=txt; el.style.background=''; el.style.color=''; el.style.borderColor='';
+}
+function setMsg(id, txt, type) {
+  const el = document.getElementById(id);
+  el.textContent=txt;
+  if (type==='ok')  { el.style.background='#fff3e0'; el.style.color='#e65100'; el.style.borderColor='#ffcc80'; }
+  if (type==='bad') { el.style.background='#ffebee'; el.style.color='#c62828'; el.style.borderColor='#ef9a9a'; }
+}
+
+// Shows a brief red error message (optionally shaking/flashing a target clock),
+// then restores whatever the instruction box said beforehand.
+function flashBadMsg(msgId, wrapId, text) {
+  const el = document.getElementById(msgId);
+  const prevText = el.textContent;
+  const prevBg = el.style.background, prevColor = el.style.color, prevBorder = el.style.borderColor;
+  setMsg(msgId, text, 'bad');
+  const wrap = wrapId && document.getElementById(wrapId);
+  if (wrap) {
+    wrap.classList.remove('miss-flash');
+    void wrap.offsetWidth; // reflow so the animation restarts on repeated misses
+    wrap.classList.add('miss-flash');
+    setTimeout(() => wrap.classList.remove('miss-flash'), 400);
+  }
+  setTimeout(() => {
+    el.textContent = prevText;
+    el.style.background = prevBg; el.style.color = prevColor; el.style.borderColor = prevBorder;
+  }, 2000);
+}
+// Right key, wrong timing.
+function missFeedback(msgId, wrapId) {
+  flashBadMsg(msgId, wrapId, 'Not quite noon — try clicking again');
+}
+// Wrong key altogether (e.g. Space pressed on a slide that wants Enter).
+function wrongKeyFeedback(msgId, wrapId, expectedKey) {
+  const expectedLabel = expectedKey === 'Enter' ? 'Enter' : 'Space';
+  const wrongLabel = expectedKey === 'Enter' ? 'Space' : 'Enter';
+  flashBadMsg(msgId, wrapId, `Wrong switch — this step needs ${expectedLabel}, not ${wrongLabel}`);
+}
+
+// Space click: same sound as oneclick/keyboard.js's play_audio(), so the
+// tutorial matches the real keyboard instead of a synthesized approximation.
+let bellAudio = null;
+function playBell() {
+  try {
+    if (!bellAudio) bellAudio = new Audio('../audio/bell.wav');
+    bellAudio.currentTime = 0;
+    bellAudio.play();
+  } catch (e) { /* audio unavailable — silently skip */ }
+}
+
+// Enter click: the real keyboard's enter sound, same location convention as bell.wav.
+let enterAudio = null;
+function playEnterBell() {
+  try {
+    if (!enterAudio) enterAudio = new Audio('../audio/enter.wav');
+    enterAudio.currentTime = 0;
+    enterAudio.play();
+  } catch (e) { /* audio unavailable — silently skip */ }
+}
+
+let globalTime = 0, lastTs = null, activeSection = 0;
+let committedText = '';
+
+const s1 = {done:false, doneAt:0, advanced:false};
+
+// rowMeta[rowId] = { kinds: [...per-clock kind...], radii: [...per-clock radius...],
+//                     phases: [...per-clock rotation offset...] } — flat, indexed by
+// canvas id `rowId-c{i}` regardless of which box a clock is nested inside.
+const rowMeta = {};
+
+function buildSlotParts(rowId, idx, labelText, kind, size, isTarget) {
+  const wrap = document.createElement('div');
+  wrap.className = 'clock-wrap' + (isTarget ? ' target' : '');
+  wrap.id = rowId + '-wrap' + idx;
+  wrap.style.width = size + 'px';
+  wrap.style.height = size + 'px';
+  const canvas = document.createElement('canvas');
+  canvas.id = rowId + '-c' + idx;
+  canvas.width = size; canvas.height = size;
+  const check = document.createElement('span');
+  check.className = 'check-badge hidden' + (kind === 'word' ? ' word' : ' letter');
+  check.id = rowId + '-check' + idx;
+  check.innerHTML = '&#10003;';
+  wrap.appendChild(canvas); wrap.appendChild(check);
+
+  const lbl = document.createElement('div');
+  lbl.className = 'letter-label' + (kind === 'word' ? ' word' : '');
+  lbl.id = rowId + '-lbl' + idx;
+  lbl.textContent = labelText;
+
+  return {wrap, lbl};
+}
+
+// A word entry is either a plain string (cased per the cell's wordsCase, default
+// lowercase) or {text, upper:true} to force that one word to render upper case
+// regardless of the cell default (e.g. "UNDO" next to an otherwise lowercase list).
+function wordText(w) { return (w && typeof w === 'object') ? w.text : w; }
+function wordLabel(w, cellDefault) {
+  const upper = (w && typeof w === 'object' && w.upper) || cellDefault === 'upper';
+  const text = wordText(w);
+  return upper ? text.toUpperCase() : text.toLowerCase();
+}
+
+// The "aim here" label sits directly above the specific clock to press (inside the
+// box), not above the whole box — so it stays right next to whichever clock (a
+// letter, or a word stacked/inline beneath it) you should press. Every word-level
+// slot reserves this same label space (dimmed/invisible when it isn't the target)
+// so boxes with a targeted word don't grow taller than boxes without one.
+function withAim(slotRow, isTarget) {
+  const block = document.createElement('div');
+  block.className = 'slot-block';
+  const aim = document.createElement('div');
+  aim.className = 'aim-label' + (isTarget ? '' : ' dim');
+  aim.textContent = 'aim here';
+  block.appendChild(aim);
+  block.appendChild(slotRow);
+  return block;
+}
+
+function buildSlot(rowId, idx, labelText, kind, size, isTarget, aimPerSlot) {
+  const {wrap, lbl} = buildSlotParts(rowId, idx, labelText, kind, size, isTarget);
+  const slotRow = document.createElement('div');
+  slotRow.className = kind === 'main' ? 'cell-main' : 'cell-word-slot';
+  slotRow.appendChild(wrap);
+  slotRow.appendChild(lbl);
+  if (!aimPerSlot) return slotRow;
+  if (kind === 'main') return isTarget ? withAim(slotRow, true) : slotRow;
+  return withAim(slotRow, isTarget);
+}
+
+/**
+ * cells: array of { letter?: string, words?: string[], wordsHidden?: boolean }.
+ * Each cell renders as one bordered kb-cell box: an optional main letter clock on
+ * top, and any word-completion clocks for that letter stacked below it inside the
+ * SAME box — mirroring the real keyboard's per-cell word slots.
+ *
+ * opts.aimPerSlot: when true, "aim here" renders directly above the target clock
+ * inside its box. Default (false) puts one "aim here" above each whole box, dimmed
+ * except over the box containing the target — the original layout.
+ */
+function buildKeyboardRow(rowId, cells, targetIdx, opts) {
+  const aimPerSlot = !!(opts && opts.aimPerSlot);
+  const row = document.getElementById(rowId);
+  row.innerHTML = '';
+  const kinds = [];
+  const radii = [];
+  let flatIndex = 0;
+
+  cells.forEach((cellSpec, cellIdx) => {
+    const cellStart = flatIndex;
+    const cellBox = document.createElement('div');
+    cellBox.className = 'kb-cell';
+
+    if (cellSpec.header) {
+      const header = document.createElement('div');
+      header.className = 'cell-header';
+      header.textContent = cellSpec.header;
+      cellBox.appendChild(header);
+    }
+
+    if (cellSpec.letter && cellSpec.wordsPosition === 'right' && cellSpec.words && cellSpec.words.length) {
+      // Word completions sit to the right of the letter clock, in the same row,
+      // instead of stacked below it.
+      const inlineRow = document.createElement('div');
+      inlineRow.className = 'cell-main cell-inline';
+      const mainIdx = flatIndex++;
+      kinds.push('letter'); radii.push(MAIN_R);
+      const mainParts = buildSlotParts(rowId, mainIdx, cellSpec.letter.toLowerCase(), 'main', MAIN_SIZE, mainIdx === targetIdx);
+      inlineRow.appendChild(mainParts.wrap);
+      inlineRow.appendChild(mainParts.lbl);
+      cellSpec.words.forEach(w => {
+        const idx = flatIndex++;
+        kinds.push('word'); radii.push(WORD_R);
+        const divider = document.createElement('div');
+        divider.className = 'cell-inline-divider';
+        inlineRow.appendChild(divider);
+        const wordParts = buildSlotParts(rowId, idx, wordLabel(w, cellSpec.wordsCase), 'word', WORD_SIZE, idx === targetIdx);
+        inlineRow.appendChild(wordParts.wrap);
+        inlineRow.appendChild(wordParts.lbl);
+      });
+      cellBox.appendChild(inlineRow);
+    } else {
+      if (cellSpec.letter) {
+        const idx = flatIndex++;
+        kinds.push('letter'); radii.push(MAIN_R);
+        cellBox.appendChild(buildSlot(rowId, idx, cellSpec.letter.toLowerCase(), 'main', MAIN_SIZE, idx === targetIdx, aimPerSlot));
+      }
+      if (cellSpec.words && cellSpec.words.length) {
+        const wordsBox = document.createElement('div');
+        const needsDivider = !!(cellSpec.letter || cellSpec.header);
+        wordsBox.className = 'cell-words' + (needsDivider ? '' : ' no-border') + (cellSpec.wordsHidden ? ' hidden' : '');
+        wordsBox.id = rowId + '-words' + cellIdx;
+        cellSpec.words.forEach(w => {
+          const idx = flatIndex++;
+          kinds.push('word'); radii.push(WORD_R);
+          wordsBox.appendChild(buildSlot(rowId, idx, wordLabel(w, cellSpec.wordsCase), 'word', WORD_SIZE, idx === targetIdx, aimPerSlot));
+        });
+        cellBox.appendChild(wordsBox);
+      } else if (cellSpec.placeholderWordCount) {
+        // No real word predictions for this cell, but reserve the same vertical space
+        // a real word-slot list would take, so every box in the row ends up the same
+        // size (matching height, just with blank space instead of a prediction).
+        const wordsBox = document.createElement('div');
+        const needsDivider = !!(cellSpec.letter || cellSpec.header);
+        wordsBox.className = 'cell-words' + (needsDivider ? '' : ' no-border');
+        for (let i = 0; i < cellSpec.placeholderWordCount; i++) {
+          const slot = document.createElement('div');
+          slot.className = 'cell-word-slot placeholder';
+          slot.style.height = WORD_SIZE + 'px';
+          wordsBox.appendChild(aimPerSlot ? withAim(slot, false) : slot);
+        }
+        cellBox.appendChild(wordsBox);
+      }
+    }
+    const cellEnd = flatIndex;
+
+    const col = document.createElement('div');
+    col.className = 'clock-col';
+    if (!aimPerSlot) {
+      const aim = document.createElement('div');
+      aim.className = 'aim-label' + ((targetIdx >= cellStart && targetIdx < cellEnd) ? '' : ' dim');
+      aim.textContent = 'aim here';
+      col.appendChild(aim);
+    }
+    col.appendChild(cellBox);
+    row.appendChild(col);
+  });
+
+  rowMeta[rowId] = {
+    kinds, radii,
+    phases: Array.from({length: flatIndex}, (_, i) => i * 2 * Math.PI / flatIndex),
+  };
+}
+
+/**
+ * Renders the text box's contents the way the real Textbox does: committed text in
+ * black, then the blinking cursor, then the uncommitted best guess in grey italics
+ * with its first `greySelected` characters underlined (one per letter click so far).
+ * `committed` is raw HTML so a caller can tag the word Undo is about to remove.
+ */
+function textboxHTML(spec) {
+  const grey = spec.greyText || '';
+  const sel = Math.max(0, Math.min(spec.greySelected || 0, grey.length));
+  const head = grey.slice(0, sel), tail = grey.slice(sel);
+  const greySpan = grey
+    ? '<span class="grey" id="' + spec.rowId + '-grey">' +
+      (head ? '<span class="sel">' + head + '</span>' : '') + tail + '</span>'
+    : '';
+  return (spec.committed || '') + '<span class="kb-cursor">|</span>' + greySpan;
+}
+
+// The word Undo would take back next: the last one sitting in the committed text.
+function lastWordOf(text) {
+  const words = (text || '').trim().split(/\s+/).filter(Boolean);
+  return words.length ? words[words.length - 1] : '';
+}
+
+// "UNDO" plus the hint the real WordGrid draws beside it: the last committed word in
+// bold, or "to cursor" in italics when there are letter clicks waiting.
+function undoLabelHTML(hint, style) {
+  if (!hint) return 'UNDO';
+  return 'UNDO <span class="hint' + (style === 'italic' ? ' italic' : '') + '">' + hint + '</span>';
+}
+
+/**
+ * Renders the bottom strip of the real keyboard: the text box on the left, and on the
+ * right the Undo box stacked above the End of Word box. Clock 0 is Undo; clocks
+ * 1..eowWords.length are the End of Word slots in the real EowGrid's order (best
+ * guesses first, the literal letter-by-letter decode pinned last).
+ *
+ * spec: {rowId, committed, greyText, greySelected, undoHint, undoStyle, eowWords,
+ *        target, note}
+ */
+function buildBottomPanel(spec) {
+  const rowId = spec.rowId;
+  const root = document.getElementById(rowId);
+  root.innerHTML = '';
+  const kinds = [], radii = [];
+
+  const panel = document.createElement('div');
+  panel.className = 'kb-bottom';
+
+  const tb = document.createElement('div');
+  tb.className = 'kb-textbox';
+  tb.id = rowId + '-tb';
+  tb.innerHTML = textboxHTML(spec);
+  panel.appendChild(tb);
+
+  const side = document.createElement('div');
+  side.className = 'kb-side';
+
+  // Undo box — always clock 0, so a slide's target index never depends on how many
+  // End of Word candidates happen to be showing.
+  const undoBox = document.createElement('div');
+  undoBox.className = 'kb-undo-box';
+  kinds.push('word'); radii.push(WORD_R);
+  const undoParts = buildSlotParts(rowId, 0, '', 'word', WORD_SIZE, spec.target === 0);
+  undoParts.lbl.innerHTML = undoLabelHTML(spec.undoHint, spec.undoStyle);
+  const undoSlot = document.createElement('div');
+  undoSlot.className = 'cell-word-slot';
+  undoSlot.appendChild(undoParts.wrap);
+  undoSlot.appendChild(undoParts.lbl);
+  undoBox.appendChild(spec.target === 0 ? withAim(undoSlot, true) : undoSlot);
+  side.appendChild(undoBox);
+
+  const eowBox = document.createElement('div');
+  eowBox.className = 'kb-eow-box';
+  const title = document.createElement('div');
+  title.className = 'kb-eow-title';
+  title.textContent = 'End of Word';
+  eowBox.appendChild(title);
+  (spec.eowWords || []).forEach((w, i) => {
+    const idx = i + 1;
+    kinds.push('word'); radii.push(WORD_R);
+    eowBox.appendChild(buildSlot(rowId, idx, wordLabel(w), 'word', WORD_SIZE, idx === spec.target, false));
+  });
+  // An empty box still reserves its slots' height, so the panel doesn't change size
+  // between a slide with candidates and one without.
+  for (let i = 0; i < (spec.eowPlaceholders || 0); i++) {
+    const blank = document.createElement('div');
+    blank.className = 'cell-word-slot placeholder';
+    blank.style.height = WORD_SIZE + 'px';
+    eowBox.appendChild(blank);
+  }
+  side.appendChild(eowBox);
+
+  panel.appendChild(side);
+  root.appendChild(panel);
+
+  if (spec.note) {
+    const note = document.createElement('div');
+    note.className = 'kb-note';
+    note.textContent = spec.note;
+    root.appendChild(note);
+  }
+
+  rowMeta[rowId] = {
+    kinds, radii,
+    phases: Array.from({length: kinds.length}, (_, i) => i * 2 * Math.PI / kinds.length),
+  };
+}
+
+function drawRow(rowId, step) {
+  const meta = rowMeta[rowId];
+  if (!meta) return;
+  const t = omegaFor(step) * globalTime;
+  meta.phases.forEach((ph, i) => {
+    const canvas = document.getElementById(rowId + '-c' + i);
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (meta.hidden && meta.hidden.has(i)) {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      return;
+    }
+    const c = canvas.width / 2;
+    const kind = (meta.flagged && meta.flagged.has(i)) ? 'flagged' : meta.kinds[i];
+    drawClock(ctx, c, c, meta.radii[i], t + ph, kind);
+  });
+}
+function markSolved(rowId, idx) {
+  const wrap = document.getElementById(rowId + '-wrap' + idx);
+  const check = document.getElementById(rowId + '-check' + idx);
+  if (wrap) wrap.classList.remove('target');
+  if (check) check.classList.remove('hidden');
+}
+// Recolors the given clocks red (like a flagged mistake), leaving them in place.
+function flagWords(rowId, indices) {
+  const meta = rowMeta[rowId];
+  if (!meta) return;
+  if (!meta.flagged) meta.flagged = new Set();
+  indices.forEach(i => {
+    meta.flagged.add(i);
+    const lbl = document.getElementById(rowId + '-lbl' + i);
+    if (lbl) lbl.style.color = '#c62828';
+  });
+}
+// Fades the given clocks + labels out in place (opacity transition), ahead of
+// hideWords actually blanking them once the fade finishes.
+function fadeWords(rowId, indices) {
+  indices.forEach(i => {
+    const wrap = document.getElementById(rowId + '-wrap' + i);
+    const lbl = document.getElementById(rowId + '-lbl' + i);
+    if (wrap) { wrap.style.transition = 'opacity 0.4s ease'; wrap.style.opacity = '0'; }
+    if (lbl)  { lbl.style.transition  = 'opacity 0.4s ease'; lbl.style.opacity  = '0'; }
+  });
+}
+// Blanks the given clocks' canvases and hides their labels, without changing the
+// box's size — the reserved space just becomes empty white space.
+function hideWords(rowId, indices) {
+  const meta = rowMeta[rowId];
+  if (!meta) return;
+  if (!meta.hidden) meta.hidden = new Set();
+  indices.forEach(i => {
+    meta.hidden.add(i);
+    const wrap = document.getElementById(rowId + '-wrap' + i);
+    const lbl = document.getElementById(rowId + '-lbl' + i);
+    if (wrap) wrap.style.opacity = '1'; // canvas is now blank, so this is invisible anyway
+    if (lbl)  { lbl.style.visibility = 'hidden'; lbl.style.opacity = '1'; }
+  });
+}
+function angleAt(rowId, step, idx) { return omegaFor(step) * globalTime + rowMeta[rowId].phases[idx]; }
+
+// The tutorial demos a fixed four-letter alphabet (a, b, c, n) throughout, so every
+// letter-selection screen shows the same four boxes — only the target letter changes.
+const DEMO_LETTERS = ['a', 'b', 'c', 'n'];
+function mainIndexFor(cells, letter) {
+  let idx = 0;
+  for (const c of cells) {
+    if (c.letter === letter) return idx;
+    if (c.letter) idx++;
+    if (c.words) idx += c.words.length;
+  }
+  return -1;
+}
+
+const s3 = {target:0, done:false, doneAt:0};
+
+function initS3() {
+  s3.done = false;
+  const cells = DEMO_LETTERS.map(l => ({letter: l}));
+  s3.target = mainIndexFor(cells, 'n');
+  buildKeyboardRow('s3-row', cells, s3.target);
+  resetMsg('s3-msg', 'Press Space when the highlighted clock is at noon');
+}
+function tickS3() { drawRow('s3-row', 3); }
+function pressS3() {
+  if (s3.done) return;
+  const diff = normAngle(angleAt('s3-row', 3, s3.target) - NOON);
+  if (Math.abs(diff) < NOON_TOL) {
+    s3.done = true; s3.doneAt = globalTime;
+    markSolved('s3-row', s3.target);
+    setMsg('s3-msg', "Got it! That's how one click becomes one letter.", 'ok');
+    setTimeout(() => { revealNext('s4'); activeSection = 4; initS4(); }, 1100);
+  } else {
+    missFeedback('s3-msg', 's3-row-wrap' + s3.target);
+  }
+}
+
+const s4 = {target:0, done:false};
+
+function initS4() {
+  s4.done = false;
+  const cells = DEMO_LETTERS.map(l => ({letter: l}));
+  s4.target = mainIndexFor(cells, 'a');
+  buildKeyboardRow('s4-row', cells, s4.target);
+  resetMsg('s4-msg', 'Press Space when the highlighted clock is at noon');
+}
+function tickS4() { drawRow('s4-row', 4); }
+function pressS4() {
+  if (s4.done) return;
+  const diff = normAngle(angleAt('s4-row', 4, s4.target) - NOON);
+  if (Math.abs(diff) < NOON_TOL) {
+    s4.done = true;
+    markSolved('s4-row', s4.target);
+    setMsg('s4-msg', "Let's finish spelling this one the normal way first.", 'ok');
+    setTimeout(() => { revealNext('s5'); activeSection = 5; initS5(); }, 1700);
+  } else {
+    missFeedback('s4-msg', 's4-row-wrap' + s4.target);
+  }
+}
+
+const s5 = {target:0, done:false};
+
+function initS5() {
+  s5.done = false;
+  const cells = DEMO_LETTERS.map(l => ({letter: l}));
+  s5.target = mainIndexFor(cells, 'b');
+  buildKeyboardRow('s5-row', cells, s5.target);
+  resetMsg('s5-msg', 'Press Space when the highlighted clock is at noon');
+}
+function tickS5() { drawRow('s5-row', 5); }
+function pressS5() {
+  if (s5.done) return;
+  const diff = normAngle(angleAt('s5-row', 5, s5.target) - NOON);
+  if (Math.abs(diff) < NOON_TOL) {
+    s5.done = true;
+    markSolved('s5-row', s5.target);
+    setMsg('s5-msg', 'Fully spelled! Now let\'s insert it.', 'ok');
+    setTimeout(() => { revealNext('s6'); activeSection = 6; initS6(); }, 1300);
+  } else {
+    missFeedback('s5-msg', 's5-row-wrap' + s5.target);
+  }
+}
+
+// The End of Word box holds four clocks: the three best word guesses, and — pinned to
+// the bottom slot — the literal letter-by-letter reading of the clicks, which is often
+// gibberish when a click lands off-noon.
+const S6_WORDS = ['CAB', 'BAN', 'NAB', 'NQB'];
+const s6 = {target: S6_WORDS.indexOf('NAB'), done:false};
+
+function initS6() {
+  s6.done = false;
+  buildKeyboardRow('s6-row', [{words: S6_WORDS, header: 'End of Word'}], s6.target, {aimPerSlot: true});
+  document.getElementById('s6-output').textContent = committedText || ' ';
+  resetMsg('s6-msg', 'Press Enter when the highlighted clock is at noon');
+}
+function tickS6() { drawRow('s6-row', 6); }
+function pressS6() {
+  if (s6.done) return;
+  const diff = normAngle(angleAt('s6-row', 6, s6.target) - NOON);
+  if (Math.abs(diff) < NOON_TOL) {
+    s6.done = true;
+    markSolved('s6-row', s6.target);
+    committedText += 'nab ';
+    document.getElementById('s6-output').textContent = committedText;
+    setMsg('s6-msg', 'Inserted with Enter!', 'ok');
+    setTimeout(() => { revealNext('s7'); activeSection = 7; initS7(); }, 1300);
+  } else {
+    missFeedback('s6-msg', 's6-row-wrap' + s6.target);
+  }
+}
+
+const s7 = {target:0, done:false};
+
+function initS7() {
+  s7.done = false;
+  const cells = DEMO_LETTERS.map(l => ({letter: l}));
+  s7.target = mainIndexFor(cells, 'b');
+  buildKeyboardRow('s7-row', cells, s7.target);
+  resetMsg('s7-msg', 'Press Space when the highlighted clock is at noon');
+}
+function tickS7() { drawRow('s7-row', 7); }
+function pressS7() {
+  if (s7.done) return;
+  const diff = normAngle(angleAt('s7-row', 7, s7.target) - NOON);
+  if (Math.abs(diff) < NOON_TOL) {
+    s7.done = true;
+    markSolved('s7-row', s7.target);
+    setMsg('s7-msg', 'B spelled — keep selecting letters.', 'ok');
+    setTimeout(() => { revealNext('s8'); activeSection = 8; initS8(); }, 1300);
+  } else {
+    missFeedback('s7-msg', 's7-row-wrap' + s7.target);
+  }
+}
+
+const s8 = {target:0, done:false};
+
+function initS8() {
+  s8.done = false;
+  const cells = DEMO_LETTERS.map(l => ({letter: l}));
+  s8.target = mainIndexFor(cells, 'a');
+  buildKeyboardRow('s8-row', cells, s8.target);
+  resetMsg('s8-msg', 'Press Space when the highlighted clock is at noon');
+}
+function tickS8() { drawRow('s8-row', 8); }
+function pressS8() {
+  if (s8.done) return;
+  const diff = normAngle(angleAt('s8-row', 8, s8.target) - NOON);
+  if (Math.abs(diff) < NOON_TOL) {
+    s8.done = true;
+    markSolved('s8-row', s8.target);
+    setMsg('s8-msg', 'B-A spelled — now watch full-word predictions appear.', 'ok');
+    setTimeout(() => { revealNext('s9'); activeSection = 9; initS9(); }, 1300);
+  } else {
+    missFeedback('s8-msg', 's8-row-wrap' + s8.target);
+  }
+}
+
+const s9 = {target:0, done:false};
+
+function initS9() {
+  s9.done = false;
+  const cells = DEMO_LETTERS.map(l => ({
+    letter: l,
+    words: l === 'n' ? ['BANANA'] : (l === 'b' ? ['ABBA'] : undefined),
+    placeholderWordCount: (l === 'n' || l === 'b') ? undefined : 1,
+  }));
+  s9.target = mainIndexFor(cells, 'n') + 1; // BANANA word slot, stacked below the "n" letter clock
+  buildKeyboardRow('s9-row', cells, s9.target, {aimPerSlot: true});
+  document.getElementById('s9-output').textContent = committedText || ' ';
+  resetMsg('s9-msg', 'Press Enter when the highlighted clock is at noon');
+}
+function tickS9() { drawRow('s9-row', 9); }
+function pressS9() {
+  if (s9.done) return;
+  const diff = normAngle(angleAt('s9-row', 9, s9.target) - NOON);
+  if (Math.abs(diff) < NOON_TOL) {
+    s9.done = true;
+    markSolved('s9-row', s9.target);
+    committedText += 'banana ';
+    document.getElementById('s9-output').textContent = committedText;
+    setMsg('s9-msg', 'Inserted with Enter — no need to finish spelling!', 'ok');
+    setTimeout(() => { revealNext('s10'); activeSection = 10; initS10(); }, 1300);
+  } else {
+    missFeedback('s9-msg', 's9-row-wrap' + s9.target);
+  }
+}
+
+// Slides 10-12 all show the same bottom strip of the real keyboard. By this point the
+// user has committed "nab banana", and the story is that CAN then went in by mistake.
+// With no letter clicks pending, the End of Word box holds next-word guesses and Undo
+// offers to take back the last committed word.
+const MISTAKE_WORD = 'can';
+// A word was just committed and no letters have been clicked since, so the End of Word
+// box is empty on both of these slides — its four slots only fill up once you start
+// pressing Space. The blank slots keep the panel the same height either way.
+const EOW_EMPTY_SLOTS = 4;
+
+// Slide 10 is a read-only tour of the layout — nothing to select, so the clock just spins.
+function initS10() {
+  buildBottomPanel({
+    rowId: 's10-row',
+    committed: committedText + MISTAKE_WORD,
+    greyText: 'i',
+    greySelected: 0,
+    undoHint: MISTAKE_WORD,
+    eowWords: [],
+    eowPlaceholders: EOW_EMPTY_SLOTS,
+    target: -1,
+  });
+  resetMsg('s10-msg', 'Press Space to continue');
+}
+function tickS10() { drawRow('s10-row', 10); }
+
+const s11 = {target: 0, done:false};
+
+function initS11() {
+  s11.done = false;
+  buildBottomPanel({
+    rowId: 's11-row',
+    committed: committedText + '<span id="s11-mistake">' + MISTAKE_WORD + '</span>',
+    greyText: 'i',
+    greySelected: 0,
+    undoHint: MISTAKE_WORD,
+    eowWords: [],
+    eowPlaceholders: EOW_EMPTY_SLOTS,
+    target: s11.target,
+  });
+  resetMsg('s11-msg', 'Press Enter when the Undo clock is at noon');
+}
+function tickS11() { drawRow('s11-row', 11); }
+function pressS11() {
+  if (s11.done) return;
+  const diff = normAngle(angleAt('s11-row', 11, s11.target) - NOON);
+  if (Math.abs(diff) < NOON_TOL) {
+    s11.done = true;
+    markSolved('s11-row', s11.target);
+    setMsg('s11-msg', 'Undo restored your text!', 'ok');
+    const mistake = document.getElementById('s11-mistake');
+    if (mistake) mistake.classList.add('flagged');
+    setTimeout(() => {
+      if (mistake) mistake.classList.add('fading');
+    }, 500);
+    setTimeout(() => {
+      // CAN is gone: rebuilding the text box drops it from the layout entirely, so the
+      // cursor snaps back to sit right after BANANA instead of leaving a blank gap.
+      document.getElementById('s11-row-tb').innerHTML =
+        textboxHTML({rowId: 's11-row', committed: committedText.trim(), greyText: 'i'});
+      // BANANA is the last committed word now, so that's what Undo would take back next.
+      const undoLbl = document.getElementById('s11-row-lbl0');
+      if (undoLbl) undoLbl.innerHTML = undoLabelHTML(lastWordOf(committedText));
+    }, 950);
+    setTimeout(() => { revealNext('s12'); activeSection = 12; initS12(); }, 1700);
+  } else {
+    missFeedback('s11-msg', 's11-row-wrap' + s11.target);
+  }
+}
+
+// Three letter clicks are pending, aimed at NAB. The End of Word box holds the three
+// best guesses plus the literal decode of the clicks ("bnc") in its last slot, and the
+// top guess "cab" is the underlined grey text sitting right of the cursor.
+const S12_EOW_WORDS = ['cab', 'ban', 'can', 'bnc'];
+const s12 = {target: 0, done:false};
+
+function initS12() {
+  s12.done = false;
+  buildBottomPanel({
+    rowId: 's12-row',
+    committed: committedText.trim(),
+    greyText: 'cab',
+    greySelected: 3,
+    undoHint: 'to cursor',
+    undoStyle: 'italic',
+    eowWords: S12_EOW_WORDS,
+    target: s12.target,
+  });
+  resetMsg('s12-msg', 'Press Enter when the Undo clock is at noon');
+}
+function tickS12() { drawRow('s12-row', 12); }
+function pressS12() {
+  if (s12.done) return;
+  const diff = normAngle(angleAt('s12-row', 12, s12.target) - NOON);
+  if (Math.abs(diff) < NOON_TOL) {
+    s12.done = true;
+    markSolved('s12-row', s12.target);
+    setMsg('s12-msg', 'Cleared! You can spell the word again from scratch.', 'ok');
+    // Every End of Word candidate (clocks 1..N — the 3 guesses plus the literal "bnc")
+    // flags red, then blanks out, leaving the box the same size but empty. The grey
+    // guess in the text box fades with them, since it was never committed.
+    const clearedIndices = S12_EOW_WORDS.map((_, i) => i + 1);
+    flagWords('s12-row', clearedIndices);
+    const grey = document.getElementById('s12-row-grey');
+    setTimeout(() => {
+      fadeWords('s12-row', clearedIndices);
+      if (grey) grey.classList.add('fading');
+    }, 500);
+    setTimeout(() => {
+      hideWords('s12-row', clearedIndices);
+      // No letter clicks are pending any more, so Undo goes back to offering the last
+      // committed word instead of "to cursor".
+      const undoLbl = document.getElementById('s12-row-lbl0');
+      if (undoLbl) undoLbl.innerHTML = undoLabelHTML(lastWordOf(committedText));
+    }, 900);
+    setTimeout(() => { revealNext('s13'); activeSection = 13; }, 1700);
+  } else {
+    missFeedback('s12-msg', 's12-row-wrap' + s12.target);
+  }
+}
+
+// Every slide's clocks keep spinning once revealed, not just the current one —
+// so ticking runs for every section from 1 up through activeSection each frame.
+// Section 2 has no clock (it's a plain text note), so it's just absent here.
+const TICKERS = {
+  1: () => tickS1(), 3: () => tickS3(), 4: () => tickS4(), 5: () => tickS5(),
+  6: () => tickS6(), 7: () => tickS7(), 8: () => tickS8(), 9: () => tickS9(),
+  10: () => tickS10(), 11: () => tickS11(), 12: () => tickS12(),
+};
+function animate(ts) {
+  if (lastTs !== null) {
+    const dt = Math.min((ts - lastTs) / 1000, 0.1);
+    globalTime += dt;
+  }
+  lastTs = ts;
+  for (let i = 1; i <= Math.min(activeSection, 12); i++) {
+    const fn = TICKERS[i];
+    if (fn) fn();
+  }
+  requestAnimationFrame(animate);
+}
+
+function initS1() {
+  s1.done = false;
+  s1.advanced = false;
+  document.getElementById('s1-wrap').classList.add('target');
+  document.getElementById('s1-check').classList.add('hidden');
+  resetMsg('s1-msg', 'Press Space as close to noon as possible');
+}
+function tickS1() {
+  if (s1.done && !s1.advanced && globalTime - s1.doneAt > 1.1) {
+    s1.advanced = true;
+    revealNext('s2'); activeSection = 2;
+  }
+  // Keep drawing (and rotating) even after advancing, so the clock stays alive
+  // on earlier slides instead of freezing once you move on.
+  drawClock(document.getElementById('s1-canvas').getContext('2d'), 55, 55, 42,
+    omegaFor(1) * globalTime, 'letter');
+}
+function pressS1() {
+  if (s1.done) return;
+  const diff = normAngle(omegaFor(1) * globalTime - NOON);
+  if (Math.abs(diff) < NOON_TOL) {
+    s1.done = true; s1.doneAt = globalTime;
+    document.getElementById('s1-wrap').classList.remove('target');
+    document.getElementById('s1-check').classList.remove('hidden');
+    setMsg('s1-msg', 'One press is all it took!', 'ok');
+  } else {
+    missFeedback('s1-msg', 's1-wrap');
+  }
+}
+
+// Maps each active section to the key it expects and where to show/flash
+// a "wrong button" error if the other key gets pressed instead.
+const SECTION_INFO = {
+  0:  {msgId: 's0-msg',  key: ' '},
+  1:  {msgId: 's1-msg',  key: ' ',     wrapId: () => 's1-wrap'},
+  2:  {msgId: 's2-msg',  key: ' '},
+  3:  {msgId: 's3-msg',  key: ' ',     wrapId: () => 's3-row-wrap' + s3.target},
+  4:  {msgId: 's4-msg',  key: ' ',     wrapId: () => 's4-row-wrap' + s4.target},
+  5:  {msgId: 's5-msg',  key: ' ',     wrapId: () => 's5-row-wrap' + s5.target},
+  6:  {msgId: 's6-msg',  key: 'Enter', wrapId: () => 's6-row-wrap' + s6.target},
+  7:  {msgId: 's7-msg',  key: ' ',     wrapId: () => 's7-row-wrap' + s7.target},
+  8:  {msgId: 's8-msg',  key: ' ',     wrapId: () => 's8-row-wrap' + s8.target},
+  9:  {msgId: 's9-msg',  key: 'Enter', wrapId: () => 's9-row-wrap' + s9.target},
+  10: {msgId: 's10-msg', key: ' '},
+  11: {msgId: 's11-msg', key: 'Enter', wrapId: () => 's11-row-wrap' + s11.target},
+  12: {msgId: 's12-msg', key: 'Enter', wrapId: () => 's12-row-wrap' + s12.target},
+  13: {msgId: 's13-msg', key: ' '},
+};
+
+window.addEventListener('keydown', e => {
+  if (e.key !== ' ' && e.key !== 'Enter') return;
+  e.preventDefault();
+
+  const info = SECTION_INFO[activeSection];
+  if (info && e.key !== info.key) {
+    wrongKeyFeedback(info.msgId, info.wrapId ? info.wrapId() : null, info.key);
+    return;
+  }
+
+  // Only play a click sound when the press actually selects a clock — not on
+  // the plain "press Space to continue" slides (0, 2, 12), which have no wrapId.
+  if (info && info.wrapId) {
+    if (e.key === ' ') playBell(); else playEnterBell();
+  }
+  if (e.key === ' ') {
+    if      (activeSection === 0) { revealNext('s1'); activeSection = 1; initS1(); }
+    else if (activeSection === 1) pressS1();
+    else if (activeSection === 2) { revealNext('s3'); activeSection = 3; initS3(); }
+    else if (activeSection === 3) pressS3();
+    else if (activeSection === 4) pressS4();
+    else if (activeSection === 5) pressS5();
+    else if (activeSection === 7) pressS7();
+    else if (activeSection === 8) pressS8();
+    else if (activeSection === 10) { revealNext('s11'); activeSection = 11; initS11(); }
+    else if (activeSection === 13) window.open('https://oneclick.dev.nomon.app/', '_blank', 'noopener');
+  } else if (e.key === 'Enter') {
+    if      (activeSection === 6) pressS6();
+    else if (activeSection === 9) pressS9();
+    else if (activeSection === 11) pressS11();
+    else if (activeSection === 12) pressS12();
+  }
+});
+
+document.getElementById('restart-link').addEventListener('click', () => window.location.reload());
+
+initSpeed();
+requestAnimationFrame(animate);
+</script>
+</body>
+</html>

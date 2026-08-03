@@ -10,6 +10,20 @@ import * as lm from './lm.js';
 import {makeCorsRequest} from "../cors_request.js";
 
 /**
+ * Index of the largest value in an array. Ties resolve to the first occurrence.
+ * @private
+ * @param {Array<number>} array
+ * @returns {number}
+ */
+function arg_max(array) {
+    var best = 0;
+    for (var i = 1; i < array.length; i++) {
+        if (array[i] > array[best]) best = i;
+    }
+    return best;
+}
+
+/**
  * The main class that orchestrates the interactive aspects of the keyboard.
  * @param {number} user_id - The id of the current user. If no backend, then null.
  * @param {boolean} first_load - Whether it is the users first time. If no backend, then null.
@@ -33,13 +47,16 @@ class Keyboard{
         this.run_on_focus = false;
 
         window.addEventListener('keydown', function (e) {
-            e.preventDefault();
-            if (e.key === " ") {
-                this.on_press();
-            } else if (e.key === "Enter") {
-                this.on_enter();
-            }
+           e.preventDefault();
+           if (e.key === " ") {
+              this.on_press();
+           } else if (e.key === "Enter") {
+               this.on_enter();
+           }
         }.bind(this), false);
+
+
+
         // document.onkeypress = function() {this.on_press();}.bind(this);
         document.onmousedown = function() {
             this.increment_info_screen();}.bind(this);
@@ -191,6 +208,7 @@ class Keyboard{
         }
 
         this.audio = new Audio('../audio/bell.wav');
+        this.enter_audio = new Audio('../audio/enter.wav');   // add this — needs a new asset file
         this.audio_checkbox = document.getElementById("checkbox_sound");
         if (this.prev_data && this.prev_data.sound !== null){
             this.audio_checkbox.checked = this.prev_data.sound;
@@ -220,10 +238,15 @@ class Keyboard{
             kconfig.alpha_target_layout, kconfig.key_chars);
         this.textbox = new widgets.Textbox(this.output_canvas);
 
-        // The WordGrid now hosts only the lower-right "UNDO" clock; word predictions live inline
-        // under each starting-letter cell on the main ClockGrid.
+        // The WordGrid hosts the UNDO clock alone in the top of the right column. Prefix
+        // word predictions live under each letter cell on the main ClockGrid; the BEST
+        // decodings plus the argmax-actual-typed word fill the End of Word box below
+        // UNDO. The EOW keyboard cell those words used to occupy now holds the plot of
+        // the click-delay model.
         this.wordgrid = new widgets.WordGrid(this.clockface_canvas_word, this.clockhand_canvas_word, this.output_canvas, 1);
-        this.gaussian_plot = new widgets.GaussianPlot(this.output_canvas);
+        this.eowgrid = new widgets.EowGrid(this.clockface_canvas_word, this.clockhand_canvas_word,
+            this.output_canvas, kconfig.n_best + 1);
+        this.gaussian_plot = new widgets.GaussianPlot(this.clockface_canvas, this.clockgrid);
         this.valid_word_indices = [];
         this.words_by_letter = {};
 
@@ -298,7 +321,7 @@ class Keyboard{
      */
     on_press(){
         if (document.hasFocus()) {
-            this.play_audio();
+            this.play_audio(false);
             if (!this.in_info_screen && !this.in_finished_screen) {
                 var time_in = Date.now() / 1000;
 
@@ -318,14 +341,17 @@ class Keyboard{
 
     on_enter(){
         if (document.hasFocus()) {
-            this.play_audio();
+            this.play_audio(true);
             if (!this.in_info_screen && !this.in_finished_screen) {
                 if (!this.full_init || !this.word_bc) return;
                 if (!this.valid_word_indices || this.valid_word_indices.length === 0) return;
 
                 var time_in = Date.now() / 1000;
                 var winner = this.word_bc.select(time_in, this.valid_word_indices);
-                var undo_index = this.word_bc.clock_inf.undo_clock_index;
+                var ci = this.word_bc.clock_inf;
+                var undo_index = ci.undo_clock_index;
+                var argmax_index = ci.argmax_actual_typed_clock_index;
+                var best_base = ci.best_base_index;
 
                 if (winner === undo_index) {
                     if (this.bc.clock_inf.observations.length == 0 && this.typed_versions.length > 0) {
@@ -335,14 +361,27 @@ class Keyboard{
                         this.refresh_gaussian_plot();
                     }
                 } else {
-                    var n_pred = kconfig.n_pred;
-                    var letter_idx = Math.floor(winner / n_pred);
-                    var slot = winner % n_pred;
-                    var letter = kconfig.key_chars[letter_idx];
-                    var bucket = (this.words_by_letter && this.words_by_letter[letter]) || [];
-                    var picked = bucket[slot];
-                    if (!picked || !picked.text) return;
-                    this.update_text(this.typed.concat(picked.text).concat(" "));
+                    // Resolve the winning word clock to the text it commits.
+                    var committed = null;
+                    if (winner === argmax_index) {
+                        // Literal argmax decode (last End of Word slot) — no API correction.
+                        committed = this.argmax_actual_typed_word && this.argmax_actual_typed_word.text;
+                    } else if (winner >= best_base && winner < argmax_index) {
+                        // BEST (error-corrected, exact-length) decoding from the End of Word box.
+                        var bpicked = (this.best_words || [])[winner - best_base];
+                        committed = bpicked && bpicked.text;
+                    } else {
+                        // Inline prefix completion from a letter cell.
+                        var n_pred = kconfig.n_pred;
+                        var letter_idx = Math.floor(winner / n_pred);
+                        var slot = winner % n_pred;
+                        var letter = kconfig.key_chars[letter_idx];
+                        var bucket = (this.words_by_letter && this.words_by_letter[letter]) || [];
+                        var picked = bucket[slot];
+                        committed = picked && picked.text;
+                    }
+                    if (!committed) return;
+                    this.update_text(this.typed.concat(committed).concat(" "));
                     var dt = this.word_bc.clock_inf.last_selected_loc;
                     if (typeof dt === "number") {
                         this.bc.clock_inf.delay_model.update(dt);
@@ -356,7 +395,12 @@ class Keyboard{
     }
 
     refresh_gaussian_plot(){
-        if (!this.gaussian_plot || !this.bc || !this.bc.clock_inf || !this.bc.clock_inf.delay_model) return;
+        if (!this.gaussian_plot) return;
+        if (!this.bc || !this.bc.clock_inf || !this.bc.clock_inf.delay_model) {
+            // No model yet (e.g. a resize before init) — repaint the priors it started with.
+            this.gaussian_plot.draw();
+            return;
+        }
         var m = this.bc.clock_inf.delay_model;
         this.gaussian_plot.update(m.mu, m.sigma2, m.n_samples);
     }
@@ -399,23 +443,92 @@ class Keyboard{
     }
 
     /**
-     * Groups the top LM options by first character (lowercased), capped at kconfig.n_pred per letter.
-     * Stores result on `this.words_by_letter` and pushes the layout into the inline clockgrid.
+     * Rebuilds the selectable word clocks after a Language Model update.
+     *
+     * - Prefix completions are filed into the inline letter cells under the NEXT letter
+     *   the user would click — the character at position `observations.length` of each
+     *   candidate word. Typing "poe" (3 space-bars) puts "poem" in the "m" cell.
+     * - BEST decodings (the API's error-corrected words, exactly as long as the click
+     *   count) are placed in the End of Word box in the lower right.
+     * - The argmax-actual-typed word — the uncorrected literal decode, the argmax letter
+     *   of each click distribution concatenated — takes the last slot of that same box.
+     *   UNDO sits alone in the WordGrid above it.
+     *
+     * Stores `words_by_letter`, `best_words`, `argmax_actual_typed_word`, and
+     * `valid_word_indices` (the logical word-clock indices Enter-time selection considers).
      */
     update_inline_word_clocks(){
         try {
-            var top = (this.lm.all_options || []).slice(0, 10);
+            var top = this.lm.all_options || [];
+            var obs = (this.full_init && this.bc) ? this.bc.clock_inf.observations : [];
+            var obs_len = obs.length;
+            // Place up to num_prefix_words completions into the letter cells. Each is
+            // filed under its NEXT letter (charAt(obs_len)); a completion no longer than
+            // the click prefix has no next letter and is skipped — which is why the API
+            // is queried for a larger pool (num_prefix_fetch) than is displayed.
             var words_by_letter = {};
-            for (var i = 0; i < top.length; i++){
+            var prefix_shown = 0;
+            for (var i = 0; i < top.length && prefix_shown < kconfig.num_prefix_words; i++){
                 var w = top[i];
                 if (!w || !w.text || typeof w.text !== "string") continue;
-                var letter = w.text.charAt(0).toLowerCase();
+                if (w.text.length <= obs_len) continue;
+                var letter = w.text.charAt(obs_len).toLowerCase();
                 if (!words_by_letter[letter]) words_by_letter[letter] = [];
                 if (words_by_letter[letter].length < kconfig.n_pred){
                     words_by_letter[letter].push(w);
+                    prefix_shown++;
                 }
             }
-            // Build valid_word_indices = populated inline slot logical indices, plus undo.
+            // BEST decodings -> the EOW cell. The API's error-corrected readings of the
+            // word just clicked, exactly as long as the click count (the length filter
+            // is defensive — the API should already return exact-length words).
+            var best_words = [];
+            if (obs_len > 0 && this.lm.best_options){
+                for (var b = 0; b < this.lm.best_options.length && best_words.length < kconfig.n_best; b++){
+                    var bw = this.lm.best_options[b];
+                    if (bw && typeof bw.text === "string" && bw.text.length === obs_len){
+                        best_words.push(bw);
+                    }
+                }
+            }
+            // Top word for the textbox prediction: the best decoding if there is one (it
+            // then coincides with the top EOW clock), otherwise the top prefix completion
+            // shown. Keeps the underlined textbox word consistent with a visible clock.
+            var top_word = "";
+            if (best_words.length > 0){
+                top_word = best_words[0].text;
+            } else {
+                for (var ti = 0; ti < top.length; ti++){
+                    var tw = top[ti];
+                    if (tw && typeof tw.text === "string" && tw.text.length > obs_len){
+                        top_word = tw.text;
+                        break;
+                    }
+                }
+            }
+            this.top_word = top_word;
+            // The argmax-actual-typed option commits exactly what the user clicked, with
+            // NO API correction. Each click is a likelihood distribution over the 27
+            // letters; take that distribution's most likely letter (argmax) for every
+            // click and concatenate. So clicking the letters of "poem" can commit "poem"
+            // even if the API's best guess is "ahem". Available after >=1 click.
+            var argmax_actual_typed_word = null;
+            if (obs_len > 0){
+                var literal = "";
+                for (var c = 0; c < obs_len; c++){
+                    literal += kconfig.key_chars[arg_max(obs[c])];
+                }
+                argmax_actual_typed_word = {text: literal};
+            }
+            console.log("[oneclick] obs_len=" + obs_len +
+                " all_options=[" + top.map(function(x){return x.text;}).join(",") + "]" +
+                " best=[" + best_words.map(function(x){return x.text;}).join(",") + "]" +
+                " argmax=" + (argmax_actual_typed_word ? argmax_actual_typed_word.text : "(none)") +
+                " by_letter=" + JSON.stringify(Object.keys(words_by_letter).reduce(function(o,k){
+                    o[k] = words_by_letter[k].map(function(x){return x.text;}); return o;
+                }, {})));
+            // Build valid_word_indices = populated letter prefix slots + populated EOW
+            // BEST slots + argmax-actual-typed (if any) + undo.
             var valid = [];
             for (var letter_idx = 0; letter_idx < kconfig.key_chars.length; letter_idx++){
                 var l = kconfig.key_chars[letter_idx];
@@ -425,11 +538,50 @@ class Keyboard{
                 }
             }
             if (this.full_init && this.word_bc){
-                valid.push(this.word_bc.clock_inf.undo_clock_index);
+                var ci = this.word_bc.clock_inf;
+                for (var bslot = 0; bslot < best_words.length; bslot++){
+                    valid.push(ci.best_base_index + bslot);
+                }
+                if (argmax_actual_typed_word) valid.push(ci.argmax_actual_typed_clock_index);
+                valid.push(ci.undo_clock_index);
             }
             this.words_by_letter = words_by_letter;
+            this.best_words = best_words;
+            this.argmax_actual_typed_word = argmax_actual_typed_word;
             this.valid_word_indices = valid;
             this.clockgrid.update_word_clocks(words_by_letter);
+            if (this.eowgrid){
+                this.eowgrid.update(best_words, argmax_actual_typed_word);
+            }
+            // Tell the user what an Enter on UNDO would discard right now. The two
+            // cases mirror the branch in on_enter():
+            //   mid-word (>=1 Space click, no Enter yet) -> the click attempt is thrown out
+            //   between words (no clicks yet)            -> the last committed word is removed
+            var undo_hint = null;
+            if (obs_len > 0){
+                undo_hint = {text: "to cursor", style: "italic"};
+            } else if (this.typed_versions.length > 0){
+                var prev_typed = this.typed_versions[this.typed_versions.length - 1];
+                var removed = this.typed.slice(prev_typed.length).trim().toLowerCase();
+                if (removed) undo_hint = {text: removed, style: "bold"};
+            }
+            // UNDO is the WordGrid's only slot; it takes no word options of its own.
+            if (this.wordgrid){
+                this.wordgrid.update([], undo_hint);
+            }
+            // Snap the active word-selector clocks (populated slots + argmax + UNDO) to
+            // equally-spaced phases. All clocks tick at the same rate, so once they start
+            // equispaced they stay equispaced, maximizing the click-time gap between
+            // selectable clocks and making Enter-timing more forgiving.
+            if (this.word_bc && this.word_bc.clock_inf){
+                var util = this.word_bc.clock_inf.clock_util;
+                var n_active = valid.length;
+                if (n_active > 0 && util.num_divs_time){
+                    for (var k = 0; k < n_active; k++){
+                        util.cur_hours[valid[k]] = Math.floor(k * util.num_divs_time / n_active);
+                    }
+                }
+            }
         } catch (e) {
             console.error("[oneclick] update_inline_word_clocks failed:", e);
         }
@@ -443,11 +595,12 @@ class Keyboard{
             this.continue_init();
         }
 
-        if (this.lm.full_word_update_complete) {
-            this.textbox.draw_text(this.typed, this.lm.all_options[0].text, this.bc.clock_inf.observations.length);
-        }
+        // update_inline_word_clocks computes this.top_word; draw the textbox afterward so
+        // the underlined prediction matches a word clock that's actually on screen.
         this.update_inline_word_clocks();
-        this.wordgrid.update(this.lm.all_options);
+        if (this.lm.full_word_update_complete) {
+            this.textbox.draw_text(this.typed, this.top_word || "", this.bc.clock_inf.observations.length);
+        }
 
         this.bc.continue_select();
     }
@@ -871,9 +1024,9 @@ class Keyboard{
     /**
      * Plays a bell sound when the user clicks their switch
      */
-    play_audio(){
+    play_audio(is_enter){
         if (this.audio_checkbox.checked){
-            this.audio.play();
+            (is_enter ? this.enter_audio : this.audio).play();
         }
     }
 
@@ -891,15 +1044,27 @@ class Keyboard{
         this.clockgrid.clocks = [];
         this.clockgrid.generate_layout();
         this.clockgrid.draw_all_faces();
+
+        // Everything the word clocks are drawn into has to be resized before
+        // update_inline_word_clocks repopulates them.
+        this.output_canvas.calculate_size(this.keygrid_canvas.screen_height);
+        var word_canvas_y = this.keygrid_canvas.screen_height / 2 + this.keygrid_canvas.topbar_height;
+        this.clockface_canvas_word.calculate_size(word_canvas_y);
+        this.clockhand_canvas_word.calculate_size(word_canvas_y);
+        this.wordgrid.calculate_size();
+        this.eowgrid.calculate_size();
+        this.eowgrid.generate_clocks();
+        this.textbox.calculate_size();
+
         if (this.lm && this.lm.all_options){
             this.update_inline_word_clocks();
+        } else {
+            this.eowgrid.draw_box();
         }
 
-        this.output_canvas.calculate_size(this.keygrid_canvas.screen_height);
-        this.wordgrid.calculate_size();
+        // Sized from the EOW cell bounds, so this must follow clockgrid.generate_layout.
         this.gaussian_plot.calculate_size();
         this.refresh_gaussian_plot();
-        this.textbox.calculate_size();
 
         if (this.in_info_screen){
             this.info_canvas.calculate_size(0);

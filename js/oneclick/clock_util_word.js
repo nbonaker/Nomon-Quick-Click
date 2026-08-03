@@ -73,7 +73,9 @@ export class ClockUtil{
 
         this.cur_hours = [];
         this.clock_angles = [];
-        var n_total = kconfig.key_chars.length * kconfig.n_pred + 1;
+        // Logical word clocks: 27 letter cells x n_pred prefix slots, the EOW cell's
+        // n_best BEST slots, plus the argmax-actual-typed and undo clocks.
+        var n_total = kconfig.key_chars.length * kconfig.n_pred + kconfig.n_best + 2;
         for (var i = 0; i < n_total; i++){
             this.cur_hours.push(0.0);
             this.clock_angles.push(0.0);

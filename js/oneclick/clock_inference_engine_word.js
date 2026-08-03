@@ -200,12 +200,20 @@ export class ClockInference {
         this.clock_util = new clock_util.ClockUtil(this.parent, this.bc, this);
         var n_letters = kconfig.key_chars.length;
         var n_pred = kconfig.n_pred;
+        var n_best = kconfig.n_best;
+        // Logical word-clock indices:
+        //   [0 .. n_inline-1]                 letter-cell prefix slots (letter_idx * n_pred + slot)
+        //   [best_base_index .. +n_best-1]    EOW-cell BEST (error-corrected, exact-length) slots
+        //   argmax_actual_typed_clock_index   literal argmax decode (lower-right WordGrid, top)
+        //   undo_clock_index                  undo (lower-right WordGrid, bottom)
         this.n_inline = n_letters * n_pred;
-        this.undo_clock_index = this.n_inline;
+        this.best_base_index = this.n_inline;
+        this.argmax_actual_typed_clock_index = this.n_inline + n_best;
+        this.undo_clock_index = this.n_inline + n_best + 1;
 
         this.clocks_li = [];
         this.cscores = [];
-        for (var i = 0; i <= this.n_inline; i++) {
+        for (var i = 0; i <= this.undo_clock_index; i++) {
             this.clocks_li.push(i);
             this.cscores.push(0);
         }
@@ -289,7 +297,8 @@ export class ClockInference {
         // valid_indices: logical clock indices to consider (populated word slots + undo).
         // Falls back to all clocks_li if not provided.
         var indices = (valid_indices && valid_indices.length > 0) ? valid_indices : this.clocks_li;
-        var offset = this.parent.bc.clock_inf.delay_model.get_offset();
+        // Click-delay offset is gated behind kconfig.use_click_offset (off for now).
+        var offset = kconfig.use_click_offset ? this.parent.bc.clock_inf.delay_model.get_offset() : 0;
 
         var bestIdx = indices[0];
         var bestDist = Infinity;
@@ -331,7 +340,8 @@ export class ClockInference {
     }
 
     get_closest_clock(time_diff_in) {
-        var offset = this.parent.bc.clock_inf.delay_model.get_offset();
+        // Click-delay offset is gated behind kconfig.use_click_offset (off for now).
+        var offset = kconfig.use_click_offset ? this.parent.bc.clock_inf.delay_model.get_offset() : 0;
         var minDist = Infinity;
         var minIndex = 0;
         for (var index in this.clocks_li) {

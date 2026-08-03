@@ -53,6 +53,8 @@ export class LanguageModel{
         this.word_predictions = [];
         this.word_prediction_probs = [];
         this.key_probs = [];
+        this.all_options = [];
+        this.best_options = [];
         this.lm_prefix = "";
         this.left_context = "";
         this.word_cache = {};
@@ -118,33 +120,50 @@ export class LanguageModel{
         this.full_words = data.best;
         this.full_word_update_complete = true;
 
-        // Combine prefix and best options with their log probabilities
-        this.all_options = [];
-        
-        // Add prefix options with their logprob
+        // Prefix completions -> all_options: words the in-progress click prefix could
+        // grow into. These drive the inline letter-cell word clocks.
+        var seen = {};
+        var deduped = [];
         if (data.prefix && data.prefix.length > 0) {
             for (let option of data.prefix) {
-                this.all_options.push({
+                if (!option || typeof option.text !== "string") continue;
+                var key = option.text.toLowerCase();
+                if (seen[key]) continue;
+                seen[key] = true;
+                deduped.push({
                     type: 'prefix',
                     text: option.text,
                     logprob: option.logprob || 0
                 });
             }
         }
-        
-        // Add best options with their logprob  
+        // Keep the whole deduped pool — update_inline_word_clocks filters it down to the
+        // completions that are long enough to display and caps the shown count.
+        deduped.sort((a, b) => b.logprob - a.logprob);
+        this.all_options = deduped;
+
+        // Best decodings -> best_options: the API's error-corrected readings of the
+        // word just clicked (exactly as long as the click count). These drive the
+        // EOW-cell word clocks.
+        var seen_best = {};
+        var best_deduped = [];
         if (data.best && data.best.length > 0) {
             for (let option of data.best) {
-                this.all_options.push({
+                if (!option || typeof option.text !== "string") continue;
+                var best_key = option.text.toLowerCase();
+                if (seen_best[best_key]) continue;
+                seen_best[best_key] = true;
+                best_deduped.push({
                     type: 'best',
                     text: option.text,
                     logprob: option.logprob || 0
                 });
             }
         }
-        
-        // Sort by log probability (highest first) and take top 4
-        this.all_options.sort((a, b) => b.logprob - a.logprob);
+        // Keep the whole deduped pool — update_inline_word_clocks filters to exact
+        // click-length and caps the shown count at n_best.
+        best_deduped.sort((a, b) => b.logprob - a.logprob);
+        this.best_options = best_deduped;
 
         if (this.full_init) {
             this.parent.on_word_load();
@@ -160,8 +179,8 @@ export class LanguageModel{
         const url = "https://api.imagineville.org/rec/distrib";
         const data = {
             left: left,
-            numBest: 5,
-            numPrefix: 5,
+            numBest: kconfig.num_best_fetch,
+            numPrefix: kconfig.num_prefix_fetch,
             distribs: dists,
             config: "nomon"
         };

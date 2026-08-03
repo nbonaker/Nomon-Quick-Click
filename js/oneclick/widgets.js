@@ -237,6 +237,7 @@ export class ClockGrid{
         this.target_layout = target_layout;
         this.key_chars = key_chars;
         this.n_pred = kconfig.n_pred;
+        this.n_best = kconfig.n_best;
 
         this.clocks = [];
         this.generate_layout();
@@ -252,20 +253,35 @@ export class ClockGrid{
     }
 
     /**
-     * Returns physical index in this.clocks of the word slot (letter_idx, slot).
+     * Returns physical index in this.clocks of the word slot (cell_idx, slot). cell_idx
+     * is 0..key_chars.length-1; only letter cells host clocks. The EOW cell holds the
+     * GaussianPlot instead, so it contributes nothing to this.clocks.
      */
-    get_word_clock_index(letter_idx, slot) {
-        return letter_idx * (this.n_pred + 1) + slot;
+    get_word_clock_index(cell_idx, slot) {
+        return cell_idx * (this.n_pred + 1) + slot;
     }
 
     /**
-     * Resolves a word_bc logical index to its Clock instance. Inline slots live in this.clocks;
-     * the undo clock (logical index n_letters * n_pred) lives in wordgrid.clocks[0].
+     * Resolves a word_bc logical index to its Clock instance.
+     *   - letter prefix slots live in this.clocks
+     *   - BEST decodings and the argmax-actual-typed word live in the End of Word box
+     *   - undo lives in the right-column wordgrid.clocks[0]
      */
     get_clock_for_word_logical_index(word_index, wordgrid) {
-        var n_inline = this.key_chars.length * this.n_pred;
-        if (word_index === n_inline) {
+        var n_letter_inline = this.key_chars.length * this.n_pred;
+        var argmax_index = n_letter_inline + this.n_best;
+        var eowgrid = this.parent ? this.parent.eowgrid : null;
+        if (word_index === argmax_index) {
+            // argmax-actual-typed clock: last slot of the End of Word box.
+            return eowgrid && eowgrid.clocks ? eowgrid.clocks[this.n_best] : null;
+        }
+        if (word_index === argmax_index + 1) {
+            // UNDO clock: the right-column WordGrid's only slot.
             return wordgrid && wordgrid.clocks ? wordgrid.clocks[0] : null;
+        }
+        if (word_index >= n_letter_inline) {
+            // BEST slot, in the End of Word box above UNDO.
+            return eowgrid && eowgrid.clocks ? eowgrid.clocks[word_index - n_letter_inline] : null;
         }
         var letter_idx = Math.floor(word_index / this.n_pred);
         var slot = word_index % this.n_pred;
@@ -285,47 +301,84 @@ export class ClockGrid{
     }
 
     /**
-     * Updates the inline word slot clocks under each starting-letter cell.
-     * @param {Object} words_by_letter - map from lowercase letter to array of LM options ({text, logprob, ...}).
+     * Radius of a word slot clock. Capped just under the main letter clock's radius so a
+     * cell's word clocks read as subordinate to it, and floored so they stay visible.
+     * @param {number} segment_height - vertical space allotted to one slot.
+     */
+    get_word_clock_radius(segment_height) {
+        var R = this.clock_radius;
+        return Math.max(R * 0.25,
+            Math.min(R * 0.8, (segment_height - R * 0.15) / 2));
+    }
+
+    /**
+     * Lays out one letter cell's word slot clocks. Clears the cell's word region once so
+     * no stale outlines remain, then fills fixed slots: the segment height comes from
+     * n_slots, never from how many words happen to be populated, so a clock's position and
+     * radius are the same every round. n_slots word clocks fit below the main letter clock
+     * and are drawn slightly smaller than it.
+     *
+     * @param {number} cell_idx - grid cell index, 0..key_chars.length-1. The EOW cell
+     *   hosts no clocks — it holds the GaussianPlot.
+     * @param {Array} words - LM options ({text, logprob, ...}) to place in this cell.
+     * @param {number} n_slots - number of physical word slots this cell has.
+     */
+    layout_cell_word_clocks(cell_idx, words, n_slots) {
+        var R = this.clock_radius;
+        var letter_radius = R * 0.9;
+        var N = Math.min(words.length, n_slots);
+        var cell = this.cell_bounds[cell_idx];
+        if (!cell) return;
+
+        // Word region is everything below the cell's main clock (with small gaps).
+        var word_area_top = cell.y_start + 2 * letter_radius + R * 0.2;
+        var word_area_bottom = cell.y_end - R * 0.1;
+        var word_area_height = word_area_bottom - word_area_top;
+
+        // Per-cell clear of the word region on both face and hand canvases.
+        this.face_canvas.ctx.clearRect(
+            cell.x_start, word_area_top,
+            cell.x_end - cell.x_start, word_area_height
+        );
+        this.hand_canvas.ctx.clearRect(
+            cell.x_start, word_area_top,
+            cell.x_end - cell.x_start, word_area_height
+        );
+
+        var segment_height = word_area_height / n_slots;
+        var word_radius = this.get_word_clock_radius(segment_height);
+
+        for (var slot = 0; slot < n_slots; slot++) {
+            var clock = this.clocks[this.get_word_clock_index(cell_idx, slot)];
+            if (!clock) continue;
+            if (slot < N) {
+                var slot_y = word_area_top + (slot + 0.5) * segment_height;
+                var slot_x = cell.x_start + R * 1.4; // left-aligned with the main clock
+                clock.set_position(slot_x, slot_y, word_radius);
+                // Cap the rendered text width so long words shrink to fit the cell.
+                clock.text_max_width = cell.x_end - (slot_x + word_radius * 1.25) - R * 0.15;
+                clock.filler = false;
+                clock.text = words[slot].text;
+                clock.draw_face();
+            } else {
+                clock.filler = true;
+                clock.text = "";
+            }
+        }
+    }
+
+    /**
+     * Updates every cell's word slot clocks after a Language Model update.
+     *
+     * @param {Object} words_by_letter - map from lowercase letter to array of prefix LM
+     *   options; placed in the letter cells. The BEST decodings and the argmax-actual-typed
+     *   word are not laid out here — they live in the End of Word box (see EowGrid).
      */
     update_word_clocks(words_by_letter) {
+        words_by_letter = words_by_letter || {};
         for (var letter_idx = 0; letter_idx < this.key_chars.length; letter_idx++) {
             var letter = this.key_chars[letter_idx];
-            var words = words_by_letter[letter] || [];
-            for (var slot = 0; slot < this.n_pred; slot++) {
-                var clock = this.clocks[this.get_word_clock_index(letter_idx, slot)];
-                if (!clock) continue;
-                var has_word = slot < words.length;
-                if (has_word) {
-                    // Tight clear of just this slot's text strip (right of the clock circle).
-                    // Height under slot_spacing (2.25r) so we don't touch adjacent slots.
-                    this.face_canvas.ctx.clearRect(
-                        clock.x_pos + clock.radius * 1.0,
-                        clock.y_pos - clock.radius * 0.75,
-                        clock.radius * 5,
-                        clock.radius * 1.5
-                    );
-                    clock.filler = false;
-                    clock.text = words[slot].text;
-                    clock.draw_face();
-                } else if (!clock.filler) {
-                    // Slot was populated last round but is empty now. Tight clear of clock + text.
-                    this.face_canvas.ctx.clearRect(
-                        clock.x_pos - clock.radius * 1.1,
-                        clock.y_pos - clock.radius * 1.1,
-                        clock.radius * 7,
-                        clock.radius * 2.2
-                    );
-                    this.hand_canvas.ctx.clearRect(
-                        clock.x_pos - clock.radius * 1.1,
-                        clock.y_pos - clock.radius * 1.1,
-                        clock.radius * 2.2,
-                        clock.radius * 2.2
-                    );
-                    clock.filler = true;
-                    clock.text = "";
-                }
-            }
+            this.layout_cell_word_clocks(letter_idx, words_by_letter[letter] || [], this.n_pred);
         }
     }
 
@@ -340,9 +393,14 @@ export class ClockGrid{
         var y_end;
 
         this.clock_radius = (this.keygrid.y_positions[0][1] - this.keygrid.y_positions[0][0]) / 8;
+        this.cell_bounds = [];
+        // 28 grid cells: the 27 letters followed by the EOW cell. Letter cells host
+        // n_pred prefix word clocks; the EOW cell hosts no clocks at all — its bounds are
+        // recorded here only so the GaussianPlot can size itself to that cell.
+        this.cells = this.key_chars.concat([kconfig.eow_cell]);
 
-        for (var i in this.key_chars){
-            var main_char = this.key_chars[i];
+        for (var i = 0; i < this.cells.length; i++){
+            var main_char = this.cells[i];
             var main_char_indices = indexOf_2d(this.target_layout, main_char);
 
             x_start = this.keygrid.x_positions[main_char_indices[0]][main_char_indices[1]][0];
@@ -350,7 +408,13 @@ export class ClockGrid{
             y_start = this.keygrid.y_positions[main_char_indices[0]][0];
             y_end = this.keygrid.y_positions[main_char_indices[0]][1];
 
-            this.generate_word_clock_layout(x_start, y_start, x_end, y_end);
+            this.cell_bounds[i] = {x_start: x_start, y_start: y_start, x_end: x_end, y_end: y_end};
+
+            if (main_char === kconfig.eow_cell){
+                // EOW cell: no clocks. The GaussianPlot draws itself into these bounds.
+                continue;
+            }
+            this.generate_word_clock_layout(x_start, y_start, x_end, y_end, this.n_pred);
             this.generate_main_clock_layout(x_start, y_start, x_end, y_end, main_char);
 
         }
@@ -365,36 +429,31 @@ export class ClockGrid{
      * @param {string} text - the textual component of the clock, i.e. "a"
      */
     generate_main_clock_layout(x_start, y_start, x_end, y_end, text){
-        // Letter clock is intentionally smaller than the cell-radius unit so the inline
-        // word clocks can grow without colliding. Cell-relative anchor is unchanged.
-        var letter_radius = this.clock_radius * 0.78;
-        var main_clock_x = x_start + this.clock_radius * 1.5;
-        var main_clock_y = (y_start + y_end) / 2;
+        // Letter clock anchored at the TOP of the cell, with its word-clock stack laid
+        // out adaptively below. Slight margins keep the circle from touching cell edges.
+        var letter_radius = this.clock_radius * 0.9;
+        var main_clock_x = x_start + this.clock_radius * 1.4;
+        var main_clock_y = y_start + letter_radius + this.clock_radius * 0.1;
 
         let cur_main_clock = new Clock(this.face_canvas, this.hand_canvas,
                                         main_clock_x, main_clock_y, letter_radius, text);
         this.clocks.push(cur_main_clock);
     }
     /**
-     * helper function to calculate the relative positions of the word clocks for a main character. Genreates n_pred clock faces.
+     * helper function to calculate the relative positions of a cell's word clocks. Generates `count` clock faces.
      * @param {number} x_start - the starting x position in pixels of the corresponding KeyGrid bounding box.
      * @param {number} y_start - the starting y position in pixels of the corresponding KeyGrid bounding box.
      * @param {number} x_end - the ending x position in pixels of the corresponding KeyGrid bounding box.
      * @param {number} y_end - the ending y position in pixels of the corresponding KeyGrid bounding box.
      */
-    generate_word_clock_layout(x_start, y_start, x_end, y_end){
-        // Word clocks live to the right of the letter clock. Larger radius (0.65r) makes
-        // them readable; spacing stays at 1.3r so the 5-stack still fits inside the cell.
-        var word_clock_radius = this.clock_radius * 0.65;
-        var word_clock_x = x_start + (x_end - x_start) * 0.65;
-        var center_y = (y_start + y_end) / 2;
-        var slot_spacing = this.clock_radius * 1.3;
-        var slot_offset = (this.n_pred - 1) / 2;
-
-        for (var slot = 0; slot < this.n_pred; slot++) {
-            var word_clock_y = center_y + (slot - slot_offset) * slot_spacing;
+    generate_word_clock_layout(x_start, y_start, x_end, y_end, count){
+        // Create `count` placeholder slot clocks for this cell. Real positions and radii
+        // are assigned in ClockGrid.update_word_clocks each round so they adapt to how
+        // many words actually populate the cell.
+        var placeholder_radius = this.clock_radius * 0.5;
+        for (var slot = 0; slot < count; slot++) {
             let cur_word_clock = new Clock(this.face_canvas, this.hand_canvas,
-                                       word_clock_x, word_clock_y, word_clock_radius, "", true);
+                                       x_start, y_start, placeholder_radius, "", true);
             cur_word_clock.filler = true;
             this.clocks.push(cur_word_clock);
         }
@@ -453,6 +512,19 @@ export class Clock{
         this.highlighted=true;
         this.winner = false;
         this.is_word_clock = is_word_clock;
+        // Per-clock cap on rendered text width in pixels (set by ClockGrid for word
+        // slots so the text doesn't overflow the cell). null = no cap.
+        this.text_max_width = null;
+    }
+
+    /**
+     * Moves and/or resizes the clock. Used by ClockGrid.update_word_clocks to lay out
+     * word slots adaptively based on how many words populate each letter cell.
+     */
+    set_position(x_pos, y_pos, radius){
+        this.x_pos = x_pos;
+        this.y_pos = y_pos;
+        this.radius = radius;
     }
 
     /**
@@ -468,7 +540,7 @@ export class Clock{
                 this.face_canvas.ctx.strokeStyle = "#00ff00";
             }
             else if (this.highlighted) {
-                this.face_canvas.ctx.strokeStyle = "#0056ff";
+                this.face_canvas.ctx.strokeStyle = this.is_word_clock ? "#00aa44" : "#0056ff";
             }else{
                 this.face_canvas.ctx.strokeStyle = "#000000";
             }
@@ -476,9 +548,22 @@ export class Clock{
             this.face_canvas.ctx.stroke();
 
             this.face_canvas.ctx.fillStyle = "#000000";
-            var font_height = this.is_word_clock ? this.radius * 1.0 : this.radius * 2.0;
+            // Word-clock font is 1.4 * radius (was 1.0) for readability; letter-clock font
+            // stays at 2.0 * radius.
+            var font_height = this.is_word_clock ? this.radius * 1.4 : this.radius * 2.0;
             this.face_canvas.ctx.font = font_height.toString().concat("px " + getFontFamily());
-            this.face_canvas.ctx.fillText(this.text.replace(/ /g, "_"), this.x_pos + this.radius * 1.25, this.y_pos + font_height / 3);
+
+            var rendered_text = this.text.replace(/ /g, "_");
+            // If a word-clock text would overflow its cell, shrink the font to fit
+            // (with a 0.5x floor so it stays readable for very long words).
+            if (this.is_word_clock && rendered_text && this.text_max_width) {
+                var text_width = this.face_canvas.ctx.measureText(rendered_text).width;
+                if (text_width > this.text_max_width) {
+                    font_height *= Math.max(0.5, this.text_max_width / text_width);
+                    this.face_canvas.ctx.font = font_height.toString().concat("px " + getFontFamily());
+                }
+            }
+            this.face_canvas.ctx.fillText(rendered_text, this.x_pos + this.radius * 1.25, this.y_pos + font_height / 3);
         }
     }
 
@@ -508,7 +593,7 @@ export class Clock{
                 this.hand_canvas.ctx.strokeStyle = "#00ff00";
             }
             else if (this.highlighted) {
-                this.hand_canvas.ctx.strokeStyle = "#0056ff";
+                this.hand_canvas.ctx.strokeStyle = this.is_word_clock ? "#00aa44" : "#0056ff";
             }else{
                 this.hand_canvas.ctx.strokeStyle = "#000000";
             }
@@ -622,14 +707,22 @@ export class Histogram{
 
 /**
  * Plots the running Gaussian click-delay model used by OneClick (UserDelayModel in
- * clock_inference_engine.js). Sits in the lower-right of the output canvas, directly
- * below the UNDO WordGrid. update(mu, sigma2, n_samples) is called from keyboard.on_enter
- * so the user can watch the model adapt to their click delays.
+ * clock_inference_engine.js). Occupies the EOW grid cell (row 4, col 7 of the keyboard
+ * grid) and draws onto the clock face canvas, so the keygrid's own cell rectangle shows
+ * through as the plot's background — including the green pause highlight.
+ * update(mu, sigma2, n_samples) is called from keyboard.on_enter so the user can watch
+ * the model adapt to their click delays.
  */
 export class GaussianPlot{
 
-    constructor(output_canvas) {
-        this.output_canvas = output_canvas;
+    /**
+     * @param {KeyboardCanvas} face_canvas - the clock face canvas; the plot draws here so
+     *   it layers above the keygrid cell rectangle.
+     * @param {ClockGrid} clockgrid - source of the EOW cell's bounds.
+     */
+    constructor(face_canvas, clockgrid) {
+        this.face_canvas = face_canvas;
+        this.clockgrid = clockgrid;
         this.mu = 0.05;
         this.sigma2 = 0.0144;
         this.n_samples = 0;
@@ -641,12 +734,14 @@ export class GaussianPlot{
     }
 
     calculate_size(){
-        this.box_width = this.output_canvas.screen_width * 0.18;
-        var top_margin = this.output_canvas.screen_height * 0.42;
-        var bottom_margin = this.output_canvas.screen_height * 0.02;
-        this.box_height = this.output_canvas.screen_height - top_margin - bottom_margin;
-        this.box_x_offset = this.output_canvas.screen_width * 0.78;
-        this.box_y_offset = top_margin;
+        // The EOW cell is the grid cell right after the 27 letters. It holds no clocks;
+        // this plot is its entire content.
+        var cell = this.clockgrid.cell_bounds[this.clockgrid.key_chars.length];
+        if (!cell) return;
+        this.box_x_offset = cell.x_start;
+        this.box_y_offset = cell.y_start;
+        this.box_width = cell.x_end - cell.x_start;
+        this.box_height = cell.y_end - cell.y_start;
     }
 
     update(mu, sigma2, n_samples){
@@ -657,36 +752,26 @@ export class GaussianPlot{
     }
 
     draw(){
-        var ctx = this.output_canvas.ctx;
+        if (!this.box_width) return;
+        var ctx = this.face_canvas.ctx;
+        // Transparent clear only: the keygrid canvas underneath supplies the white (or
+        // pause-green) cell fill and its border.
         ctx.clearRect(this.box_x_offset, this.box_y_offset, this.box_width, this.box_height);
 
-        ctx.beginPath();
-        ctx.fillStyle = "#eeeeee";
-        ctx.rect(this.box_x_offset, this.box_y_offset, this.box_width, this.box_height);
-        ctx.fill();
+        var pad_x = this.box_width * 0.08;
+        var pad_y = this.box_height * 0.10;
+        var inner_x = this.box_x_offset + pad_x;
+        var inner_y = this.box_y_offset + pad_y;
+        var inner_w = this.box_width - 2 * pad_x;
+        var inner_h = this.box_height - 2 * pad_y;
 
-        var pad = this.box_height * 0.025;
-        var inner_x = this.box_x_offset + pad;
-        var inner_y = this.box_y_offset + pad;
-        var inner_w = this.box_width - 2 * pad;
-        var inner_h = this.box_height - 2 * pad;
-
-        ctx.beginPath();
-        ctx.fillStyle = "#ffffff";
-        ctx.strokeStyle = "#000000";
-        ctx.rect(inner_x, inner_y, inner_w, inner_h);
-        ctx.fill();
-        ctx.stroke();
-
-        // Vertical layout: small top pad, plot, bottom tick band. The header label band
-        // is gone (user found it more confusing than helpful), but we keep its space so
-        // the bell curve doesn't crowd the top edge.
-        var label_h = inner_h * 0.16;
-        var tick_h = inner_h * 0.10;
-        var plot_x = inner_x + inner_w * 0.06;
-        var plot_y = inner_y + label_h;
-        var plot_w = inner_w * 0.92;
-        var plot_h = inner_h - label_h - tick_h;
+        // Vertical layout: plot above, tick band below. No header label band — the user
+        // found it more confusing than helpful.
+        var tick_h = inner_h * 0.14;
+        var plot_x = inner_x;
+        var plot_y = inner_y;
+        var plot_w = inner_w;
+        var plot_h = inner_h - tick_h;
         var baseline_y = plot_y + plot_h;
 
         var faded = this.n_samples < 3;
@@ -757,6 +842,160 @@ export class GaussianPlot{
 }
 
 /**
+ * The "End of Word" box: the whole-word candidates an Enter can commit. Sits in the
+ * lower-right of the output canvas, below the UNDO WordGrid, in the slot the
+ * GaussianPlot used to hold (the plot now lives in the EOW keyboard grid cell).
+ *
+ * Slots are fixed and ordered to match the word_bc logical indices that
+ * ClockGrid.get_clock_for_word_logical_index resolves here: BEST[0..n_best-1] first,
+ * then the argmax-actual-typed decode pinned to the last slot. A slot keeps its
+ * position and radius however many candidates are populated.
+ *
+ * @param {OutputCanvas} face_canvas - canvas for the clock faces (clock_face_word).
+ * @param {OutputCanvas} hand_canvas - canvas for the clock hands (clock_hand_word).
+ * @param {OutputCanvas} output_canvas - canvas for the box and title.
+ * @param {number} n_slots - number of candidate slots (kconfig.n_best + 1).
+ */
+export class EowGrid{
+
+    constructor(face_canvas, hand_canvas, output_canvas, n_slots) {
+        this.face_canvas = face_canvas;
+        this.hand_canvas = hand_canvas;
+        this.output_canvas = output_canvas;
+        this.n_slots = n_slots;
+        this.words = [];
+        this.clocks = [];
+        this.calculate_size();
+        this.generate_clocks();
+        this.draw_box();
+    }
+
+    /**
+     * Sizes the box from the available screen space. Needs to be recalled on any window
+     * resizing event, followed by generate_clocks so the clocks land in the new slots.
+     */
+    calculate_size(){
+        this.box_width = this.output_canvas.screen_width * 0.18;
+        var top_margin = this.output_canvas.screen_height * 0.42;
+        var bottom_margin = this.output_canvas.screen_height * 0.02;
+        this.box_height = this.output_canvas.screen_height - top_margin - bottom_margin;
+        this.box_x_offset = this.output_canvas.screen_width * 0.78;
+        this.box_y_offset = top_margin;
+
+        this.title_height = this.box_height * 0.16;
+        this.slot_height = (this.box_height * 0.95 - this.title_height) / this.n_slots;
+        // Left-anchored like the WordGrid's clock: everything right of the clock is the
+        // word text, and the box is narrow.
+        this.clock_radius = Math.min(this.slot_height * 0.32, this.box_width * 0.09);
+    }
+
+    /**
+     * Centre of slot i, in output-canvas pixels.
+     */
+    slot_center(i){
+        var top = this.box_y_offset + this.box_height * 0.025 + this.title_height;
+        return {
+            x: this.box_x_offset + this.box_width * 0.06 + this.clock_radius * 1.15,
+            y: top + (i + 0.5) * this.slot_height
+        };
+    }
+
+    generate_clocks(){
+        this.clocks = [];
+        for (var i = 0; i < this.n_slots; i++){
+            var pos = this.slot_center(i);
+            var clock = new Clock(this.face_canvas, this.hand_canvas,
+                                  pos.x, pos.y, this.clock_radius, "", true);
+            // Enter-selectable clocks render green, matching the inline word clocks.
+            clock.highlighted = true;
+            clock.winner = false;
+            clock.angle = 0;
+            clock.filler = true;
+            clock.text_max_width = this.box_x_offset + this.box_width
+                - this.box_width * 0.06 - (pos.x + this.clock_radius * 1.25);
+            this.clocks.push(clock);
+        }
+    }
+
+    /**
+     * Draws the box background and its "End of Word" title.
+     */
+    draw_box(){
+        var ctx = this.output_canvas.ctx;
+        ctx.clearRect(this.box_x_offset, this.box_y_offset, this.box_width, this.box_height);
+
+        ctx.beginPath();
+        ctx.fillStyle = "#eeeeee";
+        ctx.rect(this.box_x_offset, this.box_y_offset, this.box_width, this.box_height);
+        ctx.fill();
+
+        var pad = this.box_height * 0.025;
+        ctx.beginPath();
+        ctx.fillStyle = "#ffffff";
+        ctx.strokeStyle = "#000000";
+        ctx.rect(this.box_x_offset + pad, this.box_y_offset + pad,
+            this.box_width - 2 * pad, this.box_height - 2 * pad);
+        ctx.fill();
+        ctx.stroke();
+
+        // Title, centred in the band above the first slot.
+        var title = "End of Word";
+        var font_size = Math.min(this.title_height * 0.55, this.box_width * 0.13);
+        ctx.fillStyle = "#000000";
+        ctx.font = font_size.toString() + "px " + getFontFamily();
+        var tw = ctx.measureText(title).width;
+        ctx.fillText(title,
+            this.box_x_offset + (this.box_width - tw) / 2,
+            this.box_y_offset + pad + this.title_height * 0.7);
+    }
+
+    /**
+     * Repopulates the candidate slots after a Language Model update.
+     * @param {Array} best_words - BEST (error-corrected, exact-length) LM options.
+     * @param {Object|null} argmax_word - the literal argmax decode, or null before a click.
+     */
+    update(best_words, argmax_word){
+        best_words = best_words || [];
+        this.words = [];
+        for (var i = 0; i < this.n_slots; i++){
+            var is_argmax = (i === this.n_slots - 1);
+            var word = is_argmax ? argmax_word : best_words[i];
+            this.words.push(word && word.text ? word.text : "");
+        }
+        // Wipe only this box's band on the shared word canvases — the UNDO WordGrid owns
+        // the band above and clears its own.
+        this.clear_canvases();
+        this.draw_box();
+        this.draw_clocks();
+    }
+
+    clear_canvases(){
+        this.face_canvas.ctx.clearRect(this.box_x_offset, this.box_y_offset,
+            this.box_width, this.box_height);
+        this.hand_canvas.ctx.clearRect(this.box_x_offset, this.box_y_offset,
+            this.box_width, this.box_height);
+    }
+
+    draw_clocks(){
+        for (var i = 0; i < this.clocks.length; i++){
+            var clock = this.clocks[i];
+            var text = this.words[i] || "";
+            if (text === ""){
+                // An empty slot draws nothing, and filler also stops the animator from
+                // drawing its hand.
+                clock.filler = true;
+                clock.text = "";
+                continue;
+            }
+            clock.filler = false;
+            clock.text = text;
+            clock.draw_face();
+            clock.draw_hand();
+        }
+    }
+}
+
+/**
  * Class to handle the display of word selection options with clocks to the left of each option.
  * @param {KeyboardCanvas} face_canvas - The KeyboardCanvas instance used to draw the clock faces.
  * @param {KeyboardCanvas} hand_canvas - The KeyboardCanvas instance used to draw the clock hands.
@@ -770,6 +1009,7 @@ export class WordGrid{
         this.output_canvas = output_canvas;
         this.word_options = [];
         this.clocks = [];
+        this.undo_hint = null;
         this.n_words = n_words;
         this.calculate_size();
         this.draw_box();
@@ -780,14 +1020,24 @@ export class WordGrid{
      */
     calculate_size(){
         if (this.n_words === 1) {
-            // Upper-right box for the single undo clock; GaussianPlot sits below it.
+            // Upper-right box for the single undo clock; the End of Word box sits below it.
             // Pulled in from the right edge so the right column appears more centered
             // relative to the textbox on the left.
             this.box_width = this.output_canvas.screen_width * 0.18;
             this.box_height = this.output_canvas.screen_height * 0.32;
             this.box_x_offset = this.output_canvas.screen_width * 0.78;
             this.box_y_offset = this.output_canvas.screen_height * 0.04;
-            this.clock_radius = Math.min(this.box_height * 0.30, this.box_width * 0.18);
+            // Kept small deliberately: the clock is left-anchored and everything right of
+            // it ("UNDO" plus the hint) has to fit inside a narrow box.
+            this.clock_radius = Math.min(this.box_height * 0.18, this.box_width * 0.11);
+        } else if (this.n_words === 2) {
+            // Right-column box, stacked: argmax-actual-typed on top, UNDO on bottom.
+            // The End of Word box starts at 0.42*screen_height; we end at 0.40 for a gap.
+            this.box_width = this.output_canvas.screen_width * 0.18;
+            this.box_height = this.output_canvas.screen_height * 0.36;
+            this.box_x_offset = this.output_canvas.screen_width * 0.78;
+            this.box_y_offset = this.output_canvas.screen_height * 0.04;
+            this.clock_radius = Math.min(this.box_height * 0.16, this.box_width * 0.18);
         } else {
             this.box_x_offset = this.output_canvas.screen_width * 3 / 5;
             this.box_width = this.output_canvas.screen_width * 2 / 5;
@@ -800,13 +1050,18 @@ export class WordGrid{
     /**
      * Updates the word options and redraws the grid with clocks.
      * @param {Array} word_options - Array of word option objects with text, type, and display properties.
-     * @param {number} selected_index - The currently selected option index.
+     * @param {Object|null} undo_hint - What selecting UNDO would discard, drawn beside the
+     *   "UNDO" label: {text: String, style: "bold"|"italic"}. Null draws "UNDO" bare.
      */
-    update(word_options){
-        // Wipe stale clock drawings (e.g., from a prior layout pass at a different position).
-        this.face_canvas.ctx.clearRect(0, 0, this.face_canvas.canvas.width, this.face_canvas.canvas.height);
-        this.hand_canvas.ctx.clearRect(0, 0, this.hand_canvas.canvas.width, this.hand_canvas.canvas.height);
+    update(word_options, undo_hint = null){
+        // Wipe stale clock drawings (e.g., from a prior layout pass at a different
+        // position) — but only inside this grid's own band. The End of Word box shares
+        // these canvases and owns the band below.
+        var wipe_y = this.box_y_offset || 0;
+        this.face_canvas.ctx.clearRect(0, wipe_y, this.face_canvas.canvas.width, this.box_height);
+        this.hand_canvas.ctx.clearRect(0, wipe_y, this.hand_canvas.canvas.width, this.box_height);
         this.word_options = word_options.map(x => x.text) || [];
+        this.undo_hint = undo_hint;
         this.generate_clocks();
         this.draw_box();
         this.draw_clocks_and_options();
@@ -830,9 +1085,11 @@ export class WordGrid{
             const clock_y = y_center;
 
             let clock = new Clock(this.face_canvas, this.hand_canvas,
-                                clock_x, clock_y, this.clock_radius, "");
+                                clock_x, clock_y, this.clock_radius, "", true);
 
-            clock.highlighted = false;
+            // Enter-selectable clocks render green; this matches the inline word clocks
+            // (the argmax-actual-typed and UNDO clocks live here in the WordGrid).
+            clock.highlighted = true;
             clock.winner = false;
             clock.angle = 0;
 
@@ -872,9 +1129,9 @@ export class WordGrid{
 
         const ctx = this.output_canvas.ctx;
         const option_height = (this.box_height * 0.95) / this.n_words;
-        // For the single-clock UNDO layout, cap the font by box width too —
-        // option_height alone would overflow the narrow corner box.
-        const font_size = this.n_words === 1
+        // For the narrow right-column layouts (1 or 2 slots), cap the font by box
+        // width too — option_height alone would overflow the narrow corner box.
+        const font_size = (this.n_words === 1 || this.n_words === 2)
             ? Math.min(option_height * 0.40, this.box_width * 0.30)
             : option_height * 0.6;
 
@@ -897,17 +1154,66 @@ export class WordGrid{
             const y_start = oy + this.box_height * 0.025 + i * option_height;
             const y_center = y_start + option_height / 2;
             const clock = this.clocks[i];
-            
+
+            // Skip drawing a non-UNDO slot when its word is empty (e.g. the argmax slot
+            // before the user has clicked anything). Marking the clock filler prevents
+            // the animator from drawing its hand too.
+            var is_undo_slot = (i === this.n_words - 1);
+            if (!is_undo_slot && (option === undefined || option === "")) {
+                clock.filler = true;
+                continue;
+            }
+            clock.filler = false;
+
             // Draw clock face and hand
             clock.draw_face();
             clock.draw_hand();
-            
+
             // Draw option text to the right of the clock
             const text_x = clock.x_pos + this.clock_radius * 2;
-            
+            // Right edge of the inner white rect drawn by draw_box, less a small pad.
+            // Italic glyphs overhang their advance width, so the pad is not optional.
+            const right_wall = this.box_x_offset + this.box_width
+                - this.box_height * 0.03 - this.clock_radius * 0.25;
+            const avail = right_wall - text_x;
+
+            const hint = (is_undo_slot && this.undo_hint && this.undo_hint.text)
+                ? this.undo_hint.text : "";
+            const style = (this.undo_hint && this.undo_hint.style === "italic")
+                ? "italic" : "bold";
+            const family = getFontFamily();
+            // The hint rides a step below "UNDO" so the label stays dominant and the
+            // longer word (an undone word, or "to cursor") has room to finish.
+            const HINT_SCALE = 0.8;
+
+            // "UNDO" plus its hint have to share one narrow line, so size the pair as a
+            // unit: measure both at a candidate size and step down until they fit. Sizing
+            // only the hint would still leave "UNDO" itself clipped in the narrow box.
+            const line_width = (size) => {
+                ctx.font = size.toString() + "px " + family;
+                var w = ctx.measureText(hint ? option + " " : option).width;
+                if (hint) {
+                    ctx.font = style + " " + (size * HINT_SCALE).toString() + "px " + family;
+                    w += ctx.measureText(hint).width;
+                }
+                return w;
+            };
+            var line_size = font_size;
+            while (line_size > 8 && line_width(line_size) > avail) {
+                line_size -= 1;
+            }
+            const baseline = y_center + line_size / 3;
+
             ctx.fillStyle = "#000000";
-            
-            ctx.fillText(option, text_x, y_center + font_size / 3);
+            ctx.font = line_size.toString() + "px " + family;
+            ctx.fillText(option, text_x, baseline);
+
+            // Beside "UNDO", spell out what an Enter here would actually discard.
+            if (hint) {
+                const hint_x = text_x + ctx.measureText(option + " ").width;
+                ctx.font = style + " " + (line_size * HINT_SCALE).toString() + "px " + family;
+                ctx.fillText(hint, hint_x, baseline);
+            }
         }
     }
 
@@ -989,13 +1295,16 @@ export class Textbox{
         this.box.innerHTML = this.format_text();
     }
 
-    format_text(isCursor) {
+    format_text() {
         const cursor = this.cursor_on ? "|" : " ";
+        // The cursor stays at the end of the committed text; letter presses only extend the
+        // grey prediction, so it advances only when a word is committed with Enter.
+        const prefix = this.text.trim() + cursor;
         if (this.num_selected == 0) {
-            return this.text.trim() + cursor + '<span style="color: grey;">' + this.grey_text + '</span>';
+            return prefix + '<span style="color: grey; font-style: italic;">' + this.grey_text + '</span>';
         } else {
-            return this.text + '<span style="color: grey; text-decoration: underline;">' + this.grey_text.slice(0, this.num_selected) + '</span>' + cursor +
-                '<span style="color: grey;">' + this.grey_text.slice(this.num_selected) + '</span>';
+            return prefix + '<span style="color: grey; font-style: italic; text-decoration: underline;">' + this.grey_text.slice(0, this.num_selected) + '</span>' +
+                '<span style="color: grey; font-style: italic;">' + this.grey_text.slice(this.num_selected) + '</span>';
         }
     }
 }

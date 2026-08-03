@@ -87,6 +87,16 @@ export class ClockUtil{
 
     /**
      * Updates cur hours by one for all clocks: increment the index among [0,80] by 1 for where the clock hand exists.
+     *
+     * Uses the SpacedArray binary-subdivision pattern: rank-0 letter at phase 0, rank-1
+     * at ~num_divs/2, rank-2 at ~num_divs/4, etc. This concentrates phase distance among
+     * top-ranked clocks. In OneClick where cscores are always tied at 0, "rank" devolves
+     * to natural alphabet order — so the close-in-phase pairs end up being alphabetically-
+     * distant letters (a/p, h/i, etc.) which rarely co-occur in valid English words. The
+     * LM resolves click-level confusion in those cases. Alphabetically-adjacent letters
+     * (p/o, m/n) stay well separated, which matters because they DO co-occur in words
+     * like POEM/OPEN where the LM cannot disambiguate from click pattern alone.
+     *
      * @param {Array<number>} update_clocks_list - Array containing the indices of all active clocks to increment.
      */
     update_curhours(update_clocks_list){

@@ -82,7 +82,7 @@ export class ClockUtil{
         }
 
         this.time_rotate = this.parent.time_rotate;
-        this.num_divs_time = Math.ceil(this.parent.time_rotate / config.ideal_wait_s);
+        this.num_divs_time = Math.round(this.parent.time_rotate / config.ideal_wait_s);
         this.spaced = new SpacedArray(this.num_divs_time);
         this.hl = new HourLocs(this.num_divs_time);
 
@@ -111,7 +111,7 @@ export class ClockUtil{
         this.clock_inf.update_dens(new_period);
         this.time_rotate = new_period;
 
-        this.num_divs_time = Math.ceil(this.time_rotate / config.ideal_wait_s);
+        this.num_divs_time = Math.round(this.time_rotate / config.ideal_wait_s);
 
         this.wait_s = this.time_rotate / this.num_divs_time;
 

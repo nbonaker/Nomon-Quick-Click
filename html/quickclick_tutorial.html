@@ -295,11 +295,11 @@ header p  { font-size: 13px; opacity: 0.85; }
 </div>
 
 <div id="s2" class="section hidden">
-  <div class="sec-title">A Note About This Demo</div>
+  <div class="sec-title">About This Tutorial</div>
   <div class="description">
-    Normally, QuickClick displays a full keyboard with every letter of the alphabet. To keep this
-    tutorial simple, we'll just be working with a <strong>mini keyboard</strong> containing four
-    letters for demonstration purposes.
+    Normally, QuickClick shows a full keyboard with every letter of the alphabet. To keep this
+    tutorial simple, we'll just be working with a <strong>mini keyboard</strong> with only four
+    letters.
   </div>
   <div class="demo">
     <div class="full-kb-preview">
@@ -364,7 +364,10 @@ header p  { font-size: 13px; opacity: 0.85; }
         </div>
       </div>
       </div>
-      <div class="full-kb-caption">The real keyboard: 26 letters + apostrophe, each with its own clock, plus a plot of your click timing in the last cell. Below sits the text box, with the Undo box and the green End of Word box &mdash; which holds the completed words you can insert &mdash; beside it.</div>
+      <div class="full-kb-caption">The real keyboard: 26 letters + apostrophe, each with its 
+        own clock, plus a plot of your click timing in the last cell. 
+        Below sits the text box, with the Undo box and the green End of Word box beside it. 
+        The End of Word box holds the completed words you can insert into the text box.</div>
     </div>
   </div>
   <div class="instr" id="s2-msg">Press Space to continue</div>
@@ -373,7 +376,7 @@ header p  { font-size: 13px; opacity: 0.85; }
 <div id="s3" class="section hidden">
   <div class="sec-title">Getting Started Spelling a Word</div>
   <div class="description">
-    Real words are spelled one letter at a time. Every letter has its own box on the keyboard,
+    Words are spelled one letter at a time. Every letter has its own box on the keyboard,
     each with a clock inside. Look at the box with the letter you want to write. 
     Press Space when the its clock is at noon. For example, let's try and spell the word <strong>NAB</strong>.
   </div>
@@ -480,9 +483,10 @@ header p  { font-size: 13px; opacity: 0.85; }
     current best guess. It is <strong>not</strong> committed, and it keeps changing as you click.
   </div>
   <div class="description">
-    Undo always tells you what it would take back. Here it reads <strong>UNDO can</strong>,
-    because CAN was the last word you inserted. The End of Word box is empty right now:
-    you haven't pressed Space since that word went in, so there is nothing yet to insert.
+    The Undo button always tells you what it will undo. In the example below, CAN was the 
+    last word that was typed, so the UNDO button reads <strong>UNDO can</strong>.
+    The End of Word box is empty right now:
+    you haven't pressed Space since CAN was inserted, so there is nothing yet to insert.
     Its clocks appear as soon as you start clicking letters.
   </div>
   <div class="demo">
@@ -495,8 +499,9 @@ header p  { font-size: 13px; opacity: 0.85; }
   <div class="sec-title">Oops! How to Undo</div>
   <div class="description">
     So let's fix that mistake. CAN went into your text by accident, and Undo is offering to
-    take it back: <strong>UNDO can</strong>. Undo is always there, whichever path you took to
-    type the word. Press Enter on the Undo clock and CAN will disappear from the text box,
+    take it back: <strong>UNDO can</strong>. To get rid of the word “can” you can select UNDO 
+    can by pressing Enter when the clock hand passes noon.
+    Then, CAN will disappear from the text box,
     leaving <strong>nab banana</strong> behind.
   </div>
   <div class="demo">
@@ -533,8 +538,8 @@ header p  { font-size: 13px; opacity: 0.85; }
 <div id="s13" class="section hidden">
   <div class="sec-title">Ready to Try!</div>
   <div class="description">
-    That's it: <strong>Space</strong> to pick letters, <strong>Enter</strong> to insert a word into the text box 
-    (whether you finished spelling it or not) or undo a mistake. Everything else &mdash;
+    That's it: <strong>Space</strong> to pick letters with blue clocks, <strong>Enter</strong> to insert a word into the text box 
+    (whether you finished spelling it or not) or undo a mistake, both with green clocks. Everything else &mdash;
     word predictions, error correction &mdash; happens automatically.
   </div>
   <div class="demo" style="flex-direction:column;gap:14px;">
@@ -1350,7 +1355,7 @@ function pressS1() {
     s1.done = true; s1.doneAt = globalTime;
     document.getElementById('s1-wrap').classList.remove('target');
     document.getElementById('s1-check').classList.remove('hidden');
-    setMsg('s1-msg', 'One press is all it took!', 'ok');
+    setMsg('s1-msg', 'Great!', 'ok');
   } else {
     missFeedback('s1-msg', 's1-wrap');
   }

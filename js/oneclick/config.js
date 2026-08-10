@@ -1,10 +1,19 @@
 /**
- * Array specifying the length of time in seconds for the available clock rotation periods
+ *  * Specifies the ideal time in seconds between frame updates.
+ * @type {number}
+ */
+export var ideal_wait_s = 0.04;
+
+/**
+ * Array specifying the length of time in seconds for the available clock rot
+ation periods.
  * @type {Array<number>}
  */
 export var period_li = [];
 for (var i=0; i < 21; i++){
-    period_li.push(6*Math.exp((-i)/10));
+     var n_frames = Math.ceil(6*Math.exp((-i)/10) / ideal_wait_s);
+    // Round the product back to a clean value: 
+    period_li.push(Math.round(n_frames * ideal_wait_s * 1e6) / 1e6);;
 }
 
 /**
@@ -18,12 +27,6 @@ export var default_rotate_ind = 5;
  * @type {number}
  */
 export var num_divs_click = 80;
-
-/**
- * Specifies the ideal time in seconds between frame updates.
- * @type {number}
- */
-export var ideal_wait_s = 0.04;
 
 export var frac_period = 4.0 / 8.0;
 export var theta0 = frac_period * 2.0 * Math.PI;

@@ -314,16 +314,16 @@ export class ClockInference {
     }
 
     letter_probs() {
-        const rows = this.transition_matrix.length;
-        const cols = this.transition_matrix[0].length;
+        const K = kconfig.key_chars.length;
+        const last = this.observations[this.observations.length - 1];
+        if (!last || last.length !== K) return null;
 
-        console.log("transition_matrix:", this.transition_matrix);
-        console.log("observations:", this.observations);
-
-        const result = new Array(rows).fill(-Infinity);
-        for (let i = 0; i < rows; i++) {
-            for (let j = 0; j < cols; j++) {
-                result[i] = this.log_add_exp(result[i], this.transition_matrix[i][j] + this.observations[this.observations.length - 1][j]);
+        const result = new Array(K).fill(-Infinity);
+        for (let i = 0; i < K; i++) {
+            const row = this.transition_matrix[i];
+            if (!row || row.length !== K) return null;
+            for (let k = 0; k < K; k++) {
+                result[k] = this.log_add_exp(result[k], last[i] + row[k]);
             }
         }
         return result;

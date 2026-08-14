@@ -104,7 +104,11 @@ export class LanguageModel{
         var chars_li = output.results;
         var formatted_chars = this.format_chars(chars_li);
         this.transition_matrix[index] = formatted_chars;
-        if (this.transition_matrix.length == kconfig.key_chars.length) {
+        var filled = 0;
+        for (var r = 0; r < kconfig.key_chars.length; r++) {
+            if (this.transition_matrix[r]) filled += 1;
+        }
+        if (filled == kconfig.key_chars.length) {
             this.transition_matrix_complete = true;
             if (this.full_init) {
                 this.parent.on_word_load();
@@ -403,11 +407,11 @@ export class LanguageModel{
 
         var key_probs = [];
 
-        for (var char_ind in kconfig.key_chars){
+        for (var char_ind = 0; char_ind < kconfig.key_chars.length; char_ind++){
             var char = kconfig.key_chars[char_ind];
-            if (char in char_prob_dict){
-                key_probs.push(char_prob_dict[char]-normalizer);
-            }
+            key_probs.push(char in char_prob_dict
+                ? char_prob_dict[char] - normalizer
+                : Math.log(0.01) - normalizer);
         }
 
         var sanity_check = -Infinity;

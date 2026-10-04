@@ -28,3 +28,5 @@ npm run test:browser
 ```
 
 The smoke test uses fixed prediction responses; it works independently of the remote language-model services.
+
+The engine also has a [Node JSON-lines worker](js/oneclick/engine/README.md#pythonnode-worker) for the Python client in the sibling simulator repository. The worker uses the same engine module and is included in `npm test`; it is not part of the browser runtime.

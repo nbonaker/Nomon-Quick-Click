@@ -25,7 +25,7 @@ const engine = createOneClickEngine({rotateIndex: 5, useClickOffset: false});
 const {snapshot, effects} = engine.dispatch({type: 'initialize', time: 0});
 ```
 
-Run `node examples/engine-replay.mjs` for a complete initialization, click, and prediction-response example with fixed responses. A future Python bridge can send these events to a persistent Node process; no bridge is included here.
+Run `node examples/engine-replay.mjs` for a complete initialization, click, and prediction-response example with fixed responses. The Python bridge in the sibling simulator checkout can send the same events to the persistent Node worker described below.
 
 Configuration supports `rotateIndex` (integer 0–20, default 5) and `useClickOffset` (default false). Shared defaults live in `config.mjs` and `keyboard-config.mjs`; the existing UI configuration modules re-export them. The alphabet is a–z and apostrophe, in that order. There are 27 likelihoods per click; EOW is not a 28th symbol.
 
@@ -99,4 +99,29 @@ The test reference folder freezes the original source, with SHA-256 hashes in `t
 
 Parity requires exact IDs, phases, ordering, strings, and structural fields. Floating-point likelihoods and model values permit absolute error up to `1e-10`. The tests also cover startup response ordering, delayed callbacks, wraparound, reflows, all selectable clock categories, both Undo modes, model learning, ties, detached snapshots, independent sessions, and importing without host dependencies.
 
-Live-service availability and response quality are outside these deterministic tests. Python/Node IPC, simulator migration, new predictors, and behavior fixes are separate follow-up work.
+Live-service availability and response quality are outside these deterministic tests. The Python/Node bridge is available as a standalone component. Simulator migration, new predictors, and behavior fixes remain separate follow-up work.
+
+## Python–Node worker
+
+`worker.mjs` is a Node-only JSON-lines adapter around this module. It is not imported by the browser and does not change the engine API or algorithm. The Python client lives in the sibling `Nomon-Simulation/OneClick_Bridge` package; its README contains the complete protocol and lifecycle contract.
+
+Start the worker with Node 22+:
+
+```sh
+node js/oneclick/engine/worker.mjs
+```
+
+Send one UTF-8 JSON object per line on stdin:
+
+```json
+{"id":1,"op":"open","protocolVersion":1,"config":{}}
+{"id":2,"op":"dispatch","event":{"type":"initialize","time":0}}
+{"id":3,"op":"snapshot"}
+{"id":4,"op":"close"}
+```
+
+Each response echoes `id`, with `ok: true` and `result`, or `ok: false` and an error `{code, message}`. Opening creates an engine without initializing it; `dispatch` returns `{snapshot, effects}` unchanged, `snapshot` returns current state, and `close` acknowledges `{closed:true}` then exits. The worker also exits at EOF. Request IDs must increase. Only one engine is owned by each worker.
+
+The open result contains metadata with protocol version, Node version, resolved engine path, and a SHA-256 of sorted `.mjs` names and file contents in this directory (including the worker). Keep the checkout stable during a session. No Git checkout or network access occurs.
+
+All numeric values must be finite. A non-finite engine result is an explicit error, never a silent JSON null. Any protocol or engine error ends the session because a failed event might already have changed state. stdout is reserved for protocol output; diagnostics use stderr. The Python host is responsible for timeouts, prediction effects, simulated time, and worker cleanup. `npm test` includes worker protocol tests in addition to the original engine parity suite.

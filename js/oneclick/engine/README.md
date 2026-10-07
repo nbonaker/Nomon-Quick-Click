@@ -21,13 +21,15 @@ Node, from the repository root:
 
 ```js
 import {createOneClickEngine} from './js/oneclick/engine/index.mjs';
-const engine = createOneClickEngine({rotateIndex: 5, useClickOffset: false});
+const engine = createOneClickEngine({rotateIndex: 5});
 const {snapshot, effects} = engine.dispatch({type: 'initialize', time: 0});
 ```
 
 Run `node examples/engine-replay.mjs` for a complete initialization, click, and prediction-response example with fixed responses. The Python bridge in the sibling simulator checkout can send the same events to the persistent Node worker described below.
 
-Configuration supports `rotateIndex` (integer 0–20, default 5) and `useClickOffset` (default false). Shared defaults live in `config.mjs` and `keyboard-config.mjs`; the existing UI configuration modules re-export them. The alphabet is a–z and apostrophe, in that order. There are 27 likelihoods per click; EOW is not a 28th symbol.
+Configuration supports `rotateIndex` (integer 0–20, default 5) and `useClickOffset` (default true). Shared defaults live in `config.mjs` and `keyboard-config.mjs`; the existing UI configuration modules re-export them. The alphabet is a–z and apostrophe, in that order. There are 27 likelihoods per click; EOW is not a 28th symbol.
+
+Enter selects the active word clock closest to the learned click delay: `abs(clickResidual - offset)`. This applies to prefix, BEST, literal, and Undo clocks. The offset is zero until three non-Undo commits have trained the model, then it is the model's current mean (`delay_model.mu`). Training still uses the original, uncompensated residual, so compensation does not get subtracted twice. Between-word Undo restores the previous model update; if that drops the sample count below three, compensation becomes zero again. The browser and Node engine share this default. Set `useClickOffset: false` explicitly to reproduce the original uncompensated Enter behavior. Space likelihood calculations are unchanged.
 
 ## Events and results
 
@@ -97,7 +99,7 @@ Node tests require no npm installation. Browser tests use Playwright and fixed i
 
 The test reference folder freezes the original source, with SHA-256 hashes in `tests/engine/fixtures/source-manifest.json`. The checkout was a downloaded archive; the upstream commit is unknown. Baselines use fixed synthetic service responses and controlled timestamps, not recordings claimed to originate from the live service. The reference harness invokes original methods with drawing/network stubs and never imports the extracted engine. Reproduce fixtures with `npm run baseline:capture`; do not update them from new engine output to hide a parity failure.
 
-Parity requires exact IDs, phases, ordering, strings, and structural fields. Floating-point likelihoods and model values permit absolute error up to `1e-10`. The tests also cover startup response ordering, delayed callbacks, wraparound, reflows, all selectable clock categories, both Undo modes, model learning, ties, detached snapshots, independent sessions, and importing without host dependencies.
+Original parity is checked with `useClickOffset: false`, since the frozen extraction traces predate the enabled Enter compensation. It requires exact IDs, phases, ordering, strings, and structural fields. Floating-point likelihoods and model values permit absolute error up to `1e-10`. Separate tests verify default-enabled compensation for late and early presses, the three-commit threshold, Undo, rollback, and uncompensated learning samples. The tests also cover startup response ordering, delayed callbacks, wraparound, reflows, all selectable clock categories, both Undo modes, model learning, ties, detached snapshots, independent sessions, and importing without host dependencies.
 
 Live-service availability and response quality are outside these deterministic tests. The Python/Node bridge is available as a standalone component. Simulator migration, new predictors, and behavior fixes remain separate follow-up work.
 

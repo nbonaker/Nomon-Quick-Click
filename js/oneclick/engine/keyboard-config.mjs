@@ -81,7 +81,7 @@ export var num_best_fetch = 10;
 
 /**
  * Whether word-clock selection compensates for the learned click delay (the Gaussian
- * delay model's offset). Disabled for now while click behavior is being assessed.
+ * delay model's offset). The model applies its mean after three committed-word samples.
  * @type {boolean}
  */
-export var use_click_offset = false;
+export var use_click_offset = true;

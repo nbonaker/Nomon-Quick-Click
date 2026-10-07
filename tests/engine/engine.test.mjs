@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import crypto from 'node:crypto';
 import {spawnSync} from 'node:child_process';
-import {createOneClickEngine} from '../../js/oneclick/engine/index.mjs';
+import {createOneClickEngine, CLOCK_IDS} from '../../js/oneclick/engine/index.mjs';
 const traces=JSON.parse(fs.readFileSync(new URL('./fixtures/baseline.json',import.meta.url)));
 function equivalent(actual,expected,path='') {
     if(typeof expected==='number') {
@@ -22,11 +22,87 @@ function equivalent(actual,expected,path='') {
     } else assert.equal(actual,expected,path);
 }
 for(const trace of traces)test(`original parity: ${trace.name}`,()=>{
- const engine=createOneClickEngine();
+ // Frozen pre-extraction traces intentionally retain uncompensated Enter selection.
+ const engine=createOneClickEngine({useClickOffset: false});
  for(const [index,step] of trace.steps.entries()) {
   let result;for(const event of step.events)result=engine.dispatch(event);
   equivalent(result,{snapshot:step.snapshot,effects:step.effects},`${trace.name} checkpoint ${index} ${step.label}`);
  }
+});
+
+function offsetEngine(config = {}) {
+ const engine = createOneClickEngine({rotateIndex: 20, ...config});
+ const initial = engine.dispatch({type: 'initialize', time: 0});
+ for (const effect of initial.effects) {
+  if (effect.type === 'predict-characters') engine.dispatch({type: 'character-response', time: 0,
+   index: effect.index, data: {results: [..."abcdefghijklmnopqrstuvwxyz'"].map(token => ({token, logProb: Math.log(1/27)}))}});
+ }
+ loadOffsetWord(engine);
+ return engine;
+}
+function loadOffsetWord(engine) {
+ engine.dispatch({type: 'prediction-response', time: engine.getSnapshot().words?.latest_time ?? 0,
+  data: {prefix: [{text: 'hello', logprob: 0}], best: []}});
+}
+function pressWithOffset(engine, id, offset) {
+ const group = engine.getSnapshot().words, step = group.period / group.num_divs_time;
+ let elapsed = group.period / 2 - group.phases[id] * step + offset;
+ while (elapsed < 0) elapsed += group.period;
+ const time = group.latest_time + elapsed;
+ for (let frame = 1; frame * step <= elapsed + 1e-12; frame++) {
+  engine.dispatch({type: 'frame', group: 'words', time: group.latest_time + frame * step});
+ }
+ return engine.dispatch({type: 'enter', time}).snapshot;
+}
+function trainOffset(engine, count, offset) {
+ for (let i = 0; i < count; i++) {
+  const id = engine.getSnapshot().valid_word_indices[0];
+  const result = pressWithOffset(engine, id, offset);
+  assert.equal(result.last_selection.id, id);
+  assert.ok(Math.abs(result.last_selection.location - offset) < 1e-10);
+  loadOffsetWord(engine);
+ }
+}
+test('Enter uses the learned offset by default after three commits, with an explicit opt-out', () => {
+ for (const count of [0, 1, 2, 3]) {
+  const enabled = offsetEngine(), disabled = offsetEngine({useClickOffset: false});
+  trainOffset(enabled, count, .1); trainOffset(disabled, count, .1);
+  assert.deepEqual(enabled.getSnapshot(), disabled.getSnapshot());
+  const before = enabled.getSnapshot(), word = before.valid_word_indices[0];
+  // Near the decision boundary: noon-only selection picks Undo, while the learned
+  // positive delay makes the late word click more likely once bootstrap completes.
+  const compensated = pressWithOffset(enabled, word, .23);
+  const uncompensated = pressWithOffset(disabled, word, .23);
+  assert.equal(uncompensated.last_selection.id, CLOCK_IDS.undo);
+  assert.equal(compensated.last_selection.id, count < 3 ? CLOCK_IDS.undo : word);
+  if (count === 3) {
+   assert.equal(compensated.typed, 'hello '.repeat(4));
+   assert.ok(Math.abs(compensated.delay_model.mu - (.9 * before.delay_model.mu + .1 * .23)) < 1e-10);
+   assert.ok(Math.abs(compensated.last_selection.location - .23) < 1e-10);
+  }
+ }
+});
+test('learned offset also applies to Undo; rollback restores learning and bootstrap gating', () => {
+ const enabled = offsetEngine(), disabled = offsetEngine({useClickOffset: false});
+ trainOffset(enabled, 3, .1); trainOffset(disabled, 3, .1);
+ const before = enabled.getSnapshot();
+ // With Undo at a late .21 seconds, its competing word is at -.19 seconds.
+ const result = pressWithOffset(enabled, CLOCK_IDS.undo, .21);
+ assert.equal(result.last_selection.id, CLOCK_IDS.undo);
+ assert.equal(pressWithOffset(disabled, CLOCK_IDS.undo, .21).last_selection.id, before.valid_word_indices[0]);
+ assert.equal(result.typed, 'hello '.repeat(2));
+ assert.equal(result.delay_model.n_samples, 2);
+ assert.equal(result.delay_model.mu, before.delay_model.last_update.mu);
+ loadOffsetWord(enabled);
+ assert.equal(pressWithOffset(enabled, before.valid_word_indices[0], .23).last_selection.id, CLOCK_IDS.undo);
+});
+test('negative learned offsets compensate early Enter clicks', () => {
+ const enabled = offsetEngine(), disabled = offsetEngine({useClickOffset: false});
+ trainOffset(enabled, 8, -.15); trainOffset(disabled, 8, -.15);
+ assert.ok(enabled.getSnapshot().delay_model.mu < 0);
+ const word = enabled.getSnapshot().valid_word_indices[0];
+ assert.equal(pressWithOffset(enabled, word, -.22).last_selection.id, word);
+ assert.equal(pressWithOffset(disabled, word, -.22).last_selection.id, CLOCK_IDS.undo);
 });
 
 test('reference source hashes match the pre-extraction manifest',()=>{

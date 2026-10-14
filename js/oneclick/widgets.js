@@ -1084,8 +1084,9 @@ export class WordGrid{
             const y_center = y_start + option_height / 2;
 
             // Anchor the clock near the left wall of the box so the "UNDO" text to its
-            // right has more room before the right edge.
-            const clock_x = this.box_x_offset + this.clock_radius * 1.15;
+            // right has more room before the right edge. Measured from the inner white
+            // rect drawn by draw_box, so the clock sits inside the box, not on its border.
+            const clock_x = this.box_x_offset + this.box_height * 0.02 + this.clock_radius * 1.3;
             const clock_y = y_center;
 
             let clock = new Clock(this.face_canvas, this.hand_canvas,

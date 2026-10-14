@@ -392,7 +392,11 @@ export class ClockGrid{
         var y_start;
         var y_end;
 
-        this.clock_radius = (this.keygrid.y_positions[0][1] - this.keygrid.y_positions[0][0]) / 8;
+        // Sized from the row height, but capped by the column width so that in narrow
+        // (portrait) windows a letter clock and its letter stay inside their own cell.
+        var cell_height = this.keygrid.y_positions[0][1] - this.keygrid.y_positions[0][0];
+        var cell_width = this.keygrid.x_positions[0][0][1] - this.keygrid.x_positions[0][0][0];
+        this.clock_radius = Math.min(cell_height / 8, cell_width / 4.5);
         this.cell_bounds = [];
         // 28 grid cells: the 27 letters followed by the EOW cell. Letter cells host
         // n_pred prefix word clocks; the EOW cell hosts no clocks at all — its bounds are

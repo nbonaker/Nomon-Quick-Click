@@ -853,9 +853,11 @@ export class Keyboard{
         this.clockgrid.draw_all_faces();
 
         // Everything the word clocks are drawn into has to be resized before
-        // update_inline_word_clocks repopulates them.
-        this.output_canvas.calculate_size(this.keygrid_canvas.screen_height);
+        // update_inline_word_clocks repopulates them. The output canvas (textbox, UNDO and
+        // End of Word boxes) sits at the same CSS offset as the word canvases, as in the
+        // constructor; screen_height is in canvas pixels, which pushed it off screen.
         var word_canvas_y = this.keygrid_canvas.screen_height / 2 + this.keygrid_canvas.topbar_height;
+        this.output_canvas.calculate_size(word_canvas_y);
         this.clockface_canvas_word.calculate_size(word_canvas_y);
         this.clockhand_canvas_word.calculate_size(word_canvas_y);
         this.wordgrid.calculate_size();
@@ -866,6 +868,7 @@ export class Keyboard{
         if (this.engine_snapshot?.ready){
             this.update_inline_word_clocks();
         } else {
+            this.wordgrid.draw_box();
             this.eowgrid.draw_box();
         }
 

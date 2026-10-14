@@ -38,7 +38,8 @@ textarea {
 }
 label {
     font-family: Helvetica, sans-serif;
-    font-size: 1.2vw ;
+    /* Scales with the window, but never below a readable size in narrow windows. */
+    font-size: max(12px, 1.2vw) ;
 }
 .toprow { vertical-align: 30%;}
 .webcam { vertical-align: 50%;}
@@ -94,7 +95,7 @@ label {
   text-decoration: none;
   display: inline-block;
   font-family: Helvetica, sans-serif;
-  font-size: 1.1vw ;
+  font-size: max(11px, 1.1vw) ;
   margin: 1px 1px;
   cursor: pointer;
   border-radius: 4px;

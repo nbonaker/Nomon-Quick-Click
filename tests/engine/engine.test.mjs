@@ -170,3 +170,36 @@ test('startup gating, early input, and invalid event contracts',()=>{
  assert.throws(()=>engine.dispatch({type:'speed-change',index:99}),/speed/);
  assert.throws(()=>engine.dispatch({type:'unknown'}),/Unknown/);
 });
+test('wordsPerLetter caps the completions in one key and keeps the clock IDs',()=>{
+ const prefix=['the','they','that','and','you'].map((text,i)=>({text,logprob:-1-i}));
+ const placed=config=>{const engine=offsetEngine(config);
+  engine.dispatch({type:'prediction-response',time:engine.getSnapshot().words.latest_time,data:{prefix,best:[]}});
+  const s=engine.getSnapshot();return {s,texts:Object.fromEntries(Object.entries(s.words_by_letter).map(([k,v])=>[k,v.map(w=>w.text)]))};};
+ const three=placed({}),one=placed({wordsPerLetter:1});
+ assert.deepEqual(three.texts,{t:['the','they','that']});
+ assert.deepEqual(one.texts,{t:['the'],a:['and'],y:['you']});
+ assert.deepEqual(one.s.valid_word_indices,[0,57,72,CLOCK_IDS.undo]);
+ assert.equal(one.s.words.clocks[CLOCK_IDS.undo].label,'Undo');
+ for(const wordsPerLetter of [0,4,1.5])assert.throws(()=>createOneClickEngine({wordsPerLetter}),/wordsPerLetter/);
+});
+test('a command word offers its clock, and choosing it types nothing',()=>{
+ const engine=offsetEngine({commands:[{word:'set',label:'Settings'}]});
+ for(let i=0;i<3;i++)engine.dispatch({type:'space',time:engine.getSnapshot().letters.latest_time+0.01*(i+1)});
+ const latest=()=>engine.getSnapshot().words.latest_time;
+ engine.dispatch({type:'prediction-response',time:latest(),data:{prefix:[],best:[{text:'sea',logprob:0}]}});
+ let s=engine.getSnapshot();
+ assert.equal(s.words.clocks.length,CLOCK_IDS.command+1);
+ if(s.literal_word.text!=='set')assert.ok(!s.valid_word_indices.includes(CLOCK_IDS.command));
+ engine.dispatch({type:'prediction-response',time:latest(),data:{prefix:[],best:[{text:'Set',logprob:0},{text:'sea',logprob:-1}]}});
+ s=engine.getSnapshot();
+ assert.ok(s.valid_word_indices.includes(CLOCK_IDS.command));
+ assert.equal(s.words.clocks[CLOCK_IDS.command].label,'Settings');
+ const after=pressWithOffset(engine,CLOCK_IDS.command,0);
+ assert.equal(after.last_selection.id,CLOCK_IDS.command);
+ assert.equal(after.last_selection.command,'set');
+ assert.equal(after.typed,'');assert.equal(after.observations.length,0);
+ engine.dispatch({type:'prediction-response',time:latest(),data:{prefix:[],best:[{text:'set',logprob:0}]}});
+ assert.ok(!engine.getSnapshot().valid_word_indices.includes(CLOCK_IDS.command));
+ assert.equal(createOneClickEngine().dispatch({type:'initialize',time:0}).snapshot.words,null);
+ assert.throws(()=>createOneClickEngine({commands:[{word:'set'}]}),/commands/);
+});

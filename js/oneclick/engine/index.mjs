@@ -4,7 +4,9 @@ import {UserDelayModel, SpacedArray, logAddExp, argMax} from './math.mjs';
 
 export const CLOCK_IDS = Object.freeze({best: keys.key_chars.length * keys.n_pred,
     literal: keys.key_chars.length * keys.n_pred + keys.n_best,
-    undo: keys.key_chars.length * keys.n_pred + keys.n_best + 1});
+    undo: keys.key_chars.length * keys.n_pred + keys.n_best + 1,
+    // Only exists when the session has commands (see createOneClickEngine).
+    command: keys.key_chars.length * keys.n_pred + keys.n_best + 2});
 const alphabet = keys.key_chars;
 const copy = value => structuredClone(value);
 
@@ -43,12 +45,21 @@ function phaseAngle(group, id) {
 
 /** A session with explicit input time and no host dependencies. See engine/README.md. */
 export function createOneClickEngine({rotateIndex = config.default_rotate_ind,
-    useClickOffset = keys.use_click_offset} = {}) {
+    useClickOffset = keys.use_click_offset, wordsPerLetter = keys.n_pred, commands = []} = {}) {
     if (!Number.isInteger(rotateIndex) || !config.period_li[rotateIndex]) throw new RangeError('Invalid rotateIndex');
+    // How many completions one letter's key may show; the clock IDs keep n_pred slots per letter either way.
+    if (!Number.isInteger(wordsPerLetter) || wordsPerLetter < 1 || wordsPerLetter > keys.n_pred) throw new RangeError('Invalid wordsPerLetter');
+    // Commands, e.g. [{word: 'set', label: 'Settings'}]: when the letters typed so far can be the word, one
+    // more word clock offers the command. Choosing it with Enter types nothing and clears the letters; the
+    // host sees last_selection.command and acts on it.
+    if (!Array.isArray(commands) || commands.some(c => typeof c?.word !== 'string' || typeof c?.label !== 'string')) {
+        throw new TypeError('commands must be [{word, label}]');
+    }
+    commands = commands.map(c => ({word: c.word.toLowerCase(), label: c.label}));
     let initialized = false, ready = false, responseGate = false, wordComplete = false;
     let letters = null, words = null, delay = null, matrix = [];
     let typed = '', history = [], observations = [], prefix = [], best = [];
-    let wordsByLetter = {}, bestWords = [], literal = null, topWord = '', valid = [], undoHint = null;
+    let wordsByLetter = {}, bestWords = [], literal = null, topWord = '', valid = [], undoHint = null, command = null;
     let scores = [], pressSeq = 0, phasedSeq = -1, lastSelection = null;
     let effects = [], layoutRevision = 0;
     const formattedObservations = () => observations.map(row => ({distrib: row.map((logProb, i) => ({text: alphabet[i], logProb}))}));
@@ -67,7 +78,7 @@ export function createOneClickEngine({rotateIndex = config.default_rotate_ind,
             if (!option.text || option.text.length <= length) continue;
             const letter = option.text.charAt(length).toLowerCase();
             if (!wordsByLetter[letter]) wordsByLetter[letter] = [];
-            if (wordsByLetter[letter].length < keys.n_pred) {wordsByLetter[letter].push(option); count++;}
+            if (wordsByLetter[letter].length < wordsPerLetter) {wordsByLetter[letter].push(option); count++;}
         }
         bestWords = length > 0 ? best.filter(w => w.text.length === length).slice(0, keys.n_best) : [];
         topWord = bestWords[0]?.text ?? prefix.find(w => w.text.length > length)?.text ?? '';
@@ -77,6 +88,9 @@ export function createOneClickEngine({rotateIndex = config.default_rotate_ind,
         bestWords.forEach((_, slot) => valid.push(CLOCK_IDS.best + slot));
         if (literal) valid.push(CLOCK_IDS.literal);
         valid.push(CLOCK_IDS.undo);
+        command = length > 0 ? commands.find(c => literal?.text === c.word ||
+            bestWords.some(w => w.text.toLowerCase() === c.word)) ?? null : null;
+        if (command) valid.push(CLOCK_IDS.command);
         undoHint = null;
         if (length > 0) undoHint = {text: 'to cursor', style: 'italic'};
         else if (history.length) {
@@ -108,7 +122,7 @@ export function createOneClickEngine({rotateIndex = config.default_rotate_ind,
     function wordLoaded(time) {
         if (!ready) {
             letters = createClocks(alphabet.length, config.period_li[rotateIndex], time);
-            words = createClocks(CLOCK_IDS.undo + 1, config.period_li[rotateIndex], time);
+            words = createClocks(CLOCK_IDS.undo + (commands.length ? 2 : 1), config.period_li[rotateIndex], time);
             delay = new UserDelayModel(); scores = alphabet.map(() => 0); ready = true;
         }
         placeWords(); rephaseLetters();
@@ -120,6 +134,7 @@ export function createOneClickEngine({rotateIndex = config.default_rotate_ind,
     }
     function wordLabel(id) {
         if (id === CLOCK_IDS.undo) return 'Undo';
+        if (id === CLOCK_IDS.command) return command?.label ?? '';
         if (id === CLOCK_IDS.literal) return literal?.text ?? '';
         if (id >= CLOCK_IDS.best) return bestWords[id - CLOCK_IDS.best]?.text ?? '';
         return wordsByLetter[alphabet[Math.floor(id / keys.n_pred)]]?.[id % keys.n_pred]?.text ?? '';
@@ -177,7 +192,9 @@ export function createOneClickEngine({rotateIndex = config.default_rotate_ind,
                     if (Math.abs(value - offset) < distance) {winner = id; location = value; distance = Math.abs(value - offset);}
                 }
                 lastSelection = {id: winner, location};
-                if (winner === CLOCK_IDS.undo) {
+                if (winner === CLOCK_IDS.command) {
+                    lastSelection.command = command.word;
+                } else if (winner === CLOCK_IDS.undo) {
                     if (!observations.length && history.length) {typed = history.pop(); delay.rollback();}
                 } else {
                     const committed = wordLabel(winner);

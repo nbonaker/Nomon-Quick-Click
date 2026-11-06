@@ -2,11 +2,20 @@ import * as widgets from './widgets.js';
 import * as infoscreen from './info_screens.js';
 import * as kconfig from './kconfig.js';
 import * as config from './config.js';
-import {createOneClickEngine} from './engine/index.mjs';
+import {createOneClickEngine, CLOCK_IDS} from './engine/index.mjs';
+import {theme} from './theme.js';
+import {Settings} from './settings.js';
 import {executePredictionEffects} from './prediction-transport.mjs';
 
 import {makeCorsRequest} from "../cors_request.js";
 
+/**
+ * How long, in ms, word predictions can take after a press before the word clocks on
+ * screen are greyed out as out of date. Quicker replies leave them alone, so fast typing
+ * doesn't flicker.
+ * @type {number}
+ */
+const words_loading_delay = 300;
 
 /**
  * The main class that orchestrates the interactive aspects of the keyboard.
@@ -33,6 +42,12 @@ export class Keyboard{
 
         window.addEventListener('keydown', function (e) {
            e.preventDefault();
+           // While Settings is open, it takes the switch presses.
+           if (this.settings && this.settings.open) {
+              if (e.key === " ") this.settings.on_press();
+              else if (e.key === "Enter") this.settings.on_enter();
+              return;
+           }
            if (e.key === " ") {
               this.on_press();
            } else if (e.key === "Enter") {
@@ -70,7 +85,10 @@ export class Keyboard{
         this.fetched_words = false;
         this.now = now;
         this.transport = transport;
-        this.engine = createOneClickEngine({rotateIndex: this.rotate_index});
+        // In the Bloom themes, typing "set" offers Settings in Finish the word (the team's pick, 28 Oct).
+        this.engine = createOneClickEngine({rotateIndex: this.rotate_index,
+            wordsPerLetter: theme.one_word ? 1 : kconfig.n_pred,
+            commands: theme.finish_card ? [{word: 'set', label: 'Settings'}] : []});
         this.engine_snapshot = this.engine.getSnapshot();
 
         this.start_tutorial = first_load;
@@ -82,6 +100,7 @@ export class Keyboard{
         this.word_options = [];
         this.word_clock_start_times = []; // Track when each word clock started
         this.init_ui();
+        this.settings = theme.finish_card ? new Settings(this) : null;
         this.send_engine_event({type: "initialize", time: this.now()});
     }
 
@@ -102,6 +121,7 @@ export class Keyboard{
         this.top_word = snapshot.top_word;
         if (snapshot.ready) {
             if (snapshot.layout_revision !== previous.layout_revision) {
+                this.show_words_loading(!snapshot.word_response_complete);
                 this.render_word_clocks();
                 if (event.type !== "word-clock-reflow") {
                     if (snapshot.word_response_complete) this.textbox.draw_text(snapshot.typed, snapshot.top_word, snapshot.observations.length);
@@ -111,10 +131,18 @@ export class Keyboard{
                         clock.draw_face();
                     }
                 }
+            } else if (previous.word_response_complete && !snapshot.word_response_complete) {
+                this.show_words_loading(true);
             }
             if (event.type === "enter" && (snapshot.typed !== previous.typed)) {
                 this.textbox.draw_text(snapshot.typed);
                 this.refresh_gaussian_plot();
+            }
+            const selection = snapshot.last_selection;
+            if (event.type === "enter" && selection?.command === "set" && this.settings &&
+                JSON.stringify(selection) !== JSON.stringify(previous.last_selection)) {
+                this.textbox.draw_text(snapshot.typed);
+                this.settings.show();
             }
             if (event.type === "frame") this.render_clock_hands(event.group);
         }
@@ -138,7 +166,32 @@ export class Keyboard{
         const state = this.engine_snapshot;
         this.clockgrid.update_word_clocks(state.words_by_letter);
         this.eowgrid.update(state.best_words, state.literal_word);
-        this.wordgrid.update([], state.undo_hint);
+        const command = state.valid_word_indices.includes(CLOCK_IDS.command) ? state.words.clocks[CLOCK_IDS.command].label : null;
+        this.wordgrid.update([], state.undo_hint, command);
+    }
+
+    /**
+     * Greys out the word clocks while newer word predictions load, so it is clear that the
+     * words on screen are from before the last press. Called with false when the new words
+     * arrive; they are then drawn as usual.
+     * @param {boolean} loading - Whether a word prediction request is outstanding.
+     */
+    show_words_loading(loading){
+        clearTimeout(this.words_loading_timer);
+        if (loading) {
+            this.words_loading_timer = setTimeout(() => {
+                this.set_word_clocks_stale(true);
+                this.render_word_clocks();
+            }, words_loading_delay);
+        } else {
+            this.set_word_clocks_stale(false);
+        }
+    }
+
+    set_word_clocks_stale(stale){
+        for (const clock of this.clockgrid.clocks.concat(this.eowgrid.clocks)) {
+            if (clock.is_word_clock) clock.stale = stale;
+        }
     }
 
     /**

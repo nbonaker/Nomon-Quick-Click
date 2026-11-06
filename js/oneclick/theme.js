@@ -1,0 +1,226 @@
+// Visual themes, chosen with ?theme= in the page URL. "classic" is the default and keeps the
+// original look exactly; "bloom" and "bloom-dark" are the proposed Bloom · Beside design
+// (Apple-style light and dark colours, a soft clock ring, bigger clocks with the letter beside
+// them, and words on chips). Only colours, shapes and positions change, never timing.
+
+const classic = {
+    name: 'classic',
+    font: 'Helvetica, sans-serif',
+    letter_weight: '', word_weight: '',
+    grid_bg: '#eeeeee', grid_bg_pause: '#bfeec2',
+    cell: '#ffffff', cell_pause: '#ecfff0', cell_flash: '#bfeec2', cell_line: '#000000', cell_radius: 0,
+    face: '#ffffff',
+    ring: {winner: '#00ff00', stale: '#bbbbbb', word: '#00aa44', letter: '#0056ff', plain: '#000000'},
+    hand: {winner: '#00ff00', stale: '#bbbbbb', word: '#00aa44', letter: '#0056ff', plain: '#000000'},
+    // Line widths are the clock radius divided by these numbers.
+    ring_div: 5, hand_div: 5,
+    // Lines on the small word clocks (in the keys and End of Word) are this many times thicker.
+    small_word_line_scale: 1,
+    noon: '#ff0000', noon_div: 10, noon_glow: 0, noon_on_face: false,
+    // Layout switches for the Bloom themes (all off here, so the classic page is unchanged).
+    letter_below: false, finish_card: false, word_clock_ratio: null,
+    // Long words shrink to fit, never below this fraction of their size.
+    fit_floor: 0.5, cut_long_words: false,
+    text: '#000000', text_stale: '#999999', text_secondary: '#000000',
+    box_bg: '#eeeeee', box: '#ffffff', box_line: '#000000', box_radius: 0,
+    plot_axis: '#cccccc', plot_curve: '#0067ff', plot_curve_faded: '#9bb5e0',
+    plot_mu: '#cc0000', plot_mu_faded: '#cc8888', plot_text: '#666666', histogram_bar: '#0067ff',
+    chip: null, beside: false,
+};
+
+const bloom = {
+    ...classic,
+    name: 'bloom',
+    font: "-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', system-ui, sans-serif",
+    letter_weight: '600 ', word_weight: '600 ',
+    grid_bg: '#F2F2F7', grid_bg_pause: '#E3F5E8',
+    cell: '#FFFFFF', cell_pause: '#F2FBF4', cell_flash: '#D8F3DF', cell_line: null, cell_radius: 0.14,
+    face: '#FFFFFF',
+    ring: {winner: '#34C759', stale: '#E5E5EA', word: 'rgba(0,122,255,0.3)', letter: '#E5E5EA', plain: '#E5E5EA'},
+    hand: {winner: '#34C759', stale: '#C7C7CC', word: '#007AFF', letter: '#000000', plain: '#000000'},
+    ring_div: 6, hand_div: 5.25,
+    // The small word clocks are drawn with double-width lines so they stand out (Betsy, 21 Oct).
+    small_word_line_scale: 2,
+    // Apple's high-contrast orange: 5.3:1 on white (systemOrange #FF9500 is only 2.2:1, below the 3:1 graphics minimum).
+    noon: '#C93400', noon_div: 6.5, noon_glow: 0, noon_on_face: true,
+    text: '#000000', text_stale: 'rgba(60,60,67,0.3)', text_secondary: 'rgba(60,60,67,0.6)',
+    box_bg: '#F2F2F7', box: '#FFFFFF', box_line: null, box_radius: 0.12,
+    plot_axis: 'rgba(60,60,67,0.18)', plot_curve: 'rgba(60,60,67,0.45)', plot_curve_faded: 'rgba(60,60,67,0.22)',
+    plot_mu: '#C93400', plot_mu_faded: 'rgba(201,52,0,0.45)', plot_text: 'rgba(60,60,67,0.6)', histogram_bar: '#007AFF',
+    chip: '#F2F2F7', beside: true,
+    // The 21 Oct design: the letter sits under its clock (Keith's idea), so the words get the width;
+    // every word clock is the same size, nearly half a letter clock; Undo and the end-of-word choices
+    // share one "Finish the word" card. Long words shrink to 60%, then keep their start and end.
+    letter_below: true, finish_card: true, word_clock_ratio: 0.457, fit_floor: 0.6, cut_long_words: true,
+    // The dot clock (?clock=dot): a grey track, a dark dot with a short tail, and an orange mark at 12
+    // (darkened from Apple's orange so it passes 3:1 on white).
+    dot_track: '#E5E5EA', dot_mark: '#DB7300',
+    // The "⏎ Enter" tag on the Finish the word card.
+    badge: 'rgba(118,118,128,0.12)',
+};
+
+const bloom_dark = {
+    ...bloom,
+    name: 'bloom-dark',
+    grid_bg: '#000000', grid_bg_pause: '#0B1F12',
+    cell: '#1C1C1E', cell_pause: '#13261A', cell_flash: '#1E4D2B',
+    face: '#1C1C1E',
+    // Word hands use Apple's high-contrast blue: 6.0:1 on the dark keys (systemBlue #0A84FF is 4.7:1).
+    ring: {winner: '#30D158', stale: '#3A3A3C', word: 'rgba(64,156,255,0.45)', letter: '#3A3A3C', plain: '#3A3A3C'},
+    hand: {winner: '#30D158', stale: '#48484A', word: '#409CFF', letter: '#FFFFFF', plain: '#FFFFFF'},
+    // In dark mode the noon line is brighter, thicker and glows a little, so it stays clear next to the white hand.
+    noon: '#FF9F0A', noon_div: 5.25, noon_glow: 0.12,
+    text: '#FFFFFF', text_stale: 'rgba(235,235,245,0.3)', text_secondary: 'rgba(235,235,245,0.6)',
+    box_bg: '#000000', box: '#1C1C1E',
+    plot_axis: 'rgba(235,235,245,0.16)', plot_curve: 'rgba(235,235,245,0.45)', plot_curve_faded: 'rgba(235,235,245,0.22)',
+    plot_mu: '#FF9F0A', plot_mu_faded: 'rgba(255,159,10,0.45)', plot_text: 'rgba(235,235,245,0.6)', histogram_bar: '#409CFF',
+    chip: '#2C2C2E',
+    dot_track: '#3A3A3C', dot_mark: '#FF9F0A', badge: 'rgba(118,118,128,0.24)',
+};
+
+// The Bloom themes keep today's colour roles (blue letter clocks, green word clocks) so the
+// instructions and videos still match (Malik's pick, 19 Oct). Every hand is at least 3.9:1 against
+// what it sits on (colourcontrast.cc). ?clocks=mono gives black or white letter hands with blue words.
+const bluegreen = {
+    // Letters use SureClick's own blue (5.6:1 on white), so the two keyboards match.
+    bloom: {ring: {letter: 'rgba(0,86,255,0.28)', plain: 'rgba(0,86,255,0.28)', word: 'rgba(36,138,61,0.32)'},
+        hand: {letter: '#0056FF', plain: '#0056FF', word: '#248A3D'}},
+    'bloom-dark': {ring: {letter: 'rgba(64,156,255,0.4)', plain: 'rgba(64,156,255,0.4)', word: 'rgba(48,209,88,0.4)'},
+        hand: {letter: '#409CFF', plain: '#409CFF', word: '#30D158'}},
+};
+
+const themes = {classic, bloom, 'bloom-dark': bloom_dark};
+const params = typeof location === 'undefined' ? new URLSearchParams() : new URLSearchParams(location.search);
+const base = themes[params.get('theme')] || classic;
+const roles = params.get('clocks') === 'mono' ? null : bluegreen[base.name];
+// ?clock=dot draws the Bloom themes' clocks as a dot travelling a track, with the letter inside.
+const dot = base !== classic && params.get('clock') === 'dot';
+// One word per key, its clock the same size as the letter's and under it (Nick's sketch, 28 Oct).
+// ?words=3 brings back the earlier three smaller word clocks per key.
+const one_word = base !== classic && params.get('words') !== '3';
+export const theme = roles || dot || one_word
+    ? {...base, ...(roles ? {ring: {...base.ring, ...roles.ring}, hand: {...base.hand, ...roles.hand}} : {}), dot, one_word}
+    : base;
+
+/**
+ * Traces a rectangle with rounded corners (radius r) for the current path; a plain rectangle when r is 0.
+ */
+export function rounded_rect(ctx, x, y, w, h, r) {
+    if (r > 0 && ctx.roundRect) ctx.roundRect(x, y, w, h, Math.min(r, w / 2, h / 2));
+    else ctx.rect(x, y, w, h);
+}
+
+// The app's logo, drawn as the screen's own clock on a white face.
+function logo_svg() {
+    const face = '<circle r="46" fill="#FFFFFF"/>';
+    if (theme.dot) {
+        const x = (33 * Math.cos(0.5)).toFixed(2), y = (33 * Math.sin(0.5)).toFixed(2);
+        const tx = (33 * Math.cos(-0.46)).toFixed(2), ty = (33 * Math.sin(-0.46)).toFixed(2);
+        return `<svg width="24" height="24" viewBox="-50 -50 100 100">${face}<circle r="33" fill="none" stroke="#E5E5EA" stroke-width="9"/>` +
+            `<path d="M ${tx} ${ty} A 33 33 0 0 1 ${x} ${y}" fill="none" stroke="#000" stroke-width="9" stroke-linecap="round" opacity=".25"/>` +
+            `<circle cx="${x}" cy="${y}" r="9" fill="#000"/><circle cy="-33" r="12.5" fill="#DB7300"/></svg>`;
+    }
+    return `<svg width="24" height="24" viewBox="-50 -50 100 100">${face}<circle r="36" fill="none" stroke="rgba(0,86,255,.32)" stroke-width="7"/>` +
+        '<line x1="0" y1="0" x2="0" y2="-31" stroke="#C93400" stroke-width="7" stroke-linecap="round"/>' +
+        '<line x1="-3" y1="2" x2="20" y2="-13" stroke="#0056FF" stroke-width="8" stroke-linecap="round"/></svg>';
+}
+
+// Redraws the logo after Settings switches between hand and dot clocks.
+export function refresh_logo() {
+    const logo = typeof document === 'undefined' ? null : document.querySelector('.theme-logo');
+    if (logo) logo.innerHTML = logo_svg();
+}
+
+// One row, as in the design: the logo, the app's messages, then Speed with − and +, the
+// dyslexia-friendly font and Sound switches, and the buttons. The original controls stay in the page (hidden) and the
+// new ones drive them, so keyboard.js works unchanged.
+function rebuild_top_bar() {
+    const top = document.getElementById('top_bar_top'), bottom = document.getElementById('top_bar_bottom');
+    if (!top || !bottom) return;
+    const make = (tag, cls, text) => {
+        const e = document.createElement(tag);
+        if (cls) e.className = cls;
+        if (text) e.textContent = text;
+        return e;
+    };
+    const info = make('div', 'theme-info');
+    for (const id of ['session_timer', 'info_label']) {
+        const e = document.getElementById(id);
+        if (e) info.append(e);
+    }
+    const slider = document.getElementById('speed_slider'), value = document.getElementById('speed_slider_value');
+    const speed = make('div', 'theme-speed');
+    speed.append(make('span', '', 'Speed'));
+    if (value) speed.append(value);
+    const stepper = make('span', 'theme-stepper');
+    for (const [step, label] of [[-1, '\u2212'], [1, '+']]) {
+        const b = make('button', '', label);
+        b.type = 'button';
+        b.addEventListener('click', () => {
+            if (!slider) return;
+            const v = Math.min(+slider.max, Math.max(+slider.min, +slider.value + step));
+            if (v !== +slider.value) {
+                slider.value = v;
+                slider.dispatchEvent(new Event('input'));
+            }
+        });
+        stepper.append(b);
+    }
+    speed.append(stepper);
+    // The font as a "Dyslexia-friendly font" switch, in the team's words (28 Oct), like the sound switch.
+    const font = document.getElementById('font_dropdown');
+    const friendly = make('label', 'theme-switch');
+    const box = document.createElement('input');
+    box.type = 'checkbox';
+    box.checked = params.get('font') === 'dyslexic';
+    box.addEventListener('mousedown', e => e.preventDefault());
+    box.addEventListener('change', () => {
+        if (!font) return;
+        font.value = box.checked ? 'dyslexic' : 'regular';
+        font.dispatchEvent(new Event('change'));
+    });
+    friendly.append(make('span', '', 'Dyslexia-friendly font'), box);
+    // Hide the old slider and font rows; keep the sound switch, with its label first.
+    if (slider) slider.closest('#top_bar_top > div')?.classList.add('theme-hidden');
+    if (font) font.closest('#top_bar_top > div')?.classList.add('theme-hidden');
+    const sound = document.getElementById('checkbox_sound');
+    if (sound) sound.closest('label')?.classList.add('theme-sound');
+    const sound_div = sound ? sound.closest('#top_bar_top > div') : null;
+    top.append(info, speed, friendly);
+    if (sound_div) top.append(sound_div);
+    for (const id of ['send_button', 'session_button', 'help_button']) {
+        const e = document.getElementById(id);
+        if (e) top.append(e);
+    }
+    document.getElementById('send_button')?.classList.add('theme-soft');
+    bottom.classList.add('theme-hidden');
+    // The bar shows the app's messages, but not the standing welcome line (the ? button covers it).
+    const label = document.getElementById('info_label');
+    if (label) {
+        const quiet = () => info.classList.toggle('theme-quiet', /^\s*Welcome/.test(label.textContent));
+        quiet();
+        new MutationObserver(quiet).observe(label, {childList: true, characterData: true, subtree: true});
+    }
+}
+
+// Resolves once a non-classic theme's font can be drawn on the canvases (or after 3 s).
+export let theme_ready = Promise.resolve();
+if (typeof document !== 'undefined' && theme.name !== 'classic') {
+    document.documentElement.classList.add('theme-' + theme.name);
+    // The message and Settings use the dyslexia-friendly font too when it's chosen.
+    document.documentElement.classList.toggle('theme-dyslexic', params.get('font') === 'dyslexic');
+    // The logo and name at the start of the top bar.
+    const brand = document.createElement('div');
+    brand.className = 'theme-brand';
+    brand.innerHTML = `<span class="theme-logo">${logo_svg()}</span><b>Nomon</b><span>QuickClick</span>`;
+    const bar = document.getElementById('top_bar_top');
+    if (bar) bar.prepend(brand);
+    rebuild_top_bar();
+    const font = document.createElement('link');
+    font.rel = 'stylesheet';
+    font.href = 'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap';
+    const loaded = new Promise(resolve => { font.onload = font.onerror = resolve; })
+        .then(() => document.fonts.load("600 20px 'Inter'")).catch(() => {});
+    theme_ready = Promise.race([loaded, new Promise(resolve => setTimeout(resolve, 3000))]);
+    document.head.appendChild(font);
+}

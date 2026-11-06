@@ -1,4 +1,5 @@
 import * as config from './config.js';
+import * as kconfig from './kconfig.js';
 
 /**
  * Helper class to construct an array where the lowest-valued indices are spaced the farthest from one another. Used to
@@ -72,13 +73,16 @@ export class ClockUtil{
 
         this.cur_hours = [];
         this.clock_angles = [];
-        for (var i = 0; i < 5; i++){
+        // Logical word clocks: 27 letter cells x n_pred prefix slots, the EOW cell's
+        // n_best BEST slots, plus the argmax-actual-typed and undo clocks.
+        var n_total = kconfig.key_chars.length * kconfig.n_pred + kconfig.n_best + 2;
+        for (var i = 0; i < n_total; i++){
             this.cur_hours.push(0.0);
             this.clock_angles.push(0.0);
         }
 
         this.time_rotate = this.parent.time_rotate;
-        this.num_divs_time = Math.ceil(this.parent.time_rotate / config.ideal_wait_s);
+        this.num_divs_time = Math.round(this.parent.time_rotate / config.ideal_wait_s);
         this.spaced = new SpacedArray(this.num_divs_time);
         this.hl = new HourLocs(this.num_divs_time);
 
@@ -107,7 +111,7 @@ export class ClockUtil{
         this.clock_inf.update_dens(new_period);
         this.time_rotate = new_period;
 
-        this.num_divs_time = Math.ceil(this.time_rotate / config.ideal_wait_s);
+        this.num_divs_time = Math.round(this.time_rotate / config.ideal_wait_s);
 
         this.wait_s = this.time_rotate / this.num_divs_time;
 
@@ -134,11 +138,13 @@ export class ClockUtil{
             this.clock_angles[clock] = this.hl.hour_locs[this.cur_hours[clock]];
         }
 
-        var clocks = this.bc.parent.wordgrid.clocks;
+        var clockgrid = this.bc.parent.clockgrid;
+        var wordgrid = this.bc.parent.wordgrid;
         for (clock_ind in this.clock_inf.clocks_li){
-            var clock_index = this.clock_inf.clocks_li[clock_ind];
-            clock = clocks[clock_index];
-            var angle = this.hl.hour_locs[this.cur_hours[clock_index]];
+            var word_index = this.clock_inf.clocks_li[clock_ind];
+            clock = clockgrid.get_clock_for_word_logical_index(word_index, wordgrid);
+            if (!clock || clock.filler) continue;
+            var angle = this.hl.hour_locs[this.cur_hours[word_index]];
             clock.angle = angle[0];
             clock.draw_hand();
         }

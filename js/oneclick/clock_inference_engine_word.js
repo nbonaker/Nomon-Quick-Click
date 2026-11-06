@@ -198,9 +198,22 @@ export class ClockInference {
         this.parent = parent;
         this.bc = bc;
         this.clock_util = new clock_util.ClockUtil(this.parent, this.bc, this);
+        var n_letters = kconfig.key_chars.length;
+        var n_pred = kconfig.n_pred;
+        var n_best = kconfig.n_best;
+        // Logical word-clock indices:
+        //   [0 .. n_inline-1]                 letter-cell prefix slots (letter_idx * n_pred + slot)
+        //   [best_base_index .. +n_best-1]    EOW-cell BEST (error-corrected, exact-length) slots
+        //   argmax_actual_typed_clock_index   literal argmax decode (lower-right WordGrid, top)
+        //   undo_clock_index                  undo (lower-right WordGrid, bottom)
+        this.n_inline = n_letters * n_pred;
+        this.best_base_index = this.n_inline;
+        this.argmax_actual_typed_clock_index = this.n_inline + n_best;
+        this.undo_clock_index = this.n_inline + n_best + 1;
+
         this.clocks_li = [];
         this.cscores = [];
-        for (var i = 0; i < 5; i++) {
+        for (var i = 0; i <= this.undo_clock_index; i++) {
             this.clocks_li.push(i);
             this.cscores.push(0);
         }
@@ -280,22 +293,29 @@ export class ClockInference {
         return result;
     }
 
-    select_word(time_diff_in) {
-        var clock_locs = [];
-        for (var i in this.cscores) {
-            clock_locs.push(0);
-        }
-        for (var index in this.clocks_li) {
-            var clock = this.clocks_li[index];
+    select_word(time_diff_in, valid_indices) {
+        // valid_indices: logical clock indices to consider (populated word slots + undo).
+        // Falls back to all clocks_li if not provided.
+        var indices = (valid_indices && valid_indices.length > 0) ? valid_indices : this.clocks_li;
+        // Click-delay offset is gated behind kconfig.use_click_offset (off for now).
+        var offset = kconfig.use_click_offset ? this.parent.bc.clock_inf.delay_model.get_offset() : 0;
+
+        var bestIdx = indices[0];
+        var bestDist = Infinity;
+        var bestLoc = 0;
+        for (var i = 0; i < indices.length; i++) {
+            var clock = indices[i];
             var time_in = this.clock_util.cur_hours[clock] * this.time_rotate /
                 this.clock_util.num_divs_time + time_diff_in - this.time_rotate * config.frac_period;
-
-            clock_locs[clock] = time_in;
+            var dist = Math.abs(time_in - offset);
+            if (dist < bestDist) {
+                bestDist = dist;
+                bestIdx = clock;
+                bestLoc = time_in;
+            }
         }
-        this.clock_locs.push(clock_locs);
-        console.log("locs", clock_locs)
-        return clock_locs.reduce((bestIdx, curr, i, array) =>
-            Math.abs(curr) < Math.abs(array[bestIdx]) ? i : bestIdx, 0);
+        this.last_selected_loc = bestLoc;
+        return bestIdx;
     }
 
     /**
@@ -320,19 +340,22 @@ export class ClockInference {
     }
 
     get_closest_clock(time_diff_in) {
-        var min = 0;
+        // Click-delay offset is gated behind kconfig.use_click_offset (off for now).
+        var offset = kconfig.use_click_offset ? this.parent.bc.clock_inf.delay_model.get_offset() : 0;
+        var minDist = Infinity;
         var minIndex = 0;
         for (var index in this.clocks_li) {
             var clock = this.clocks_li[index];
             var time_in = this.clock_util.cur_hours[clock] * this.time_rotate /
                 this.clock_util.num_divs_time + time_diff_in - this.time_rotate * config.frac_period;
 
-            if (time_in < min) {
-                min = time_in;
+            var dist = Math.abs(time_in - offset);
+            if (dist < minDist) {
+                minDist = dist;
                 minIndex = index;
             }
         }
-        return minIndex
+        return minIndex;
     }
 
     format_observations() {
@@ -354,13 +377,6 @@ export class ClockInference {
             best_word = "";
         }
         this.parent.update_text(this.parent.typed.concat(best_word).concat(" "));
-        
-        for (let i = 0; i < this.clock_locs.length; i++) {
-            let j = kconfig.key_chars.indexOf(best_word[i]);
-            if (j !== -1) {
-                this.inc_score_inc(this.clock_locs[i][j]);
-            }
-        }
 
         this.observations = [];
         this.clock_locs = [];

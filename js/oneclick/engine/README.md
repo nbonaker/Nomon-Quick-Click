@@ -1,0 +1,129 @@
+# Shared QuickClick engine
+
+`index.mjs` is the algorithm used by the real `html/oneclick.html` interface. It also runs directly in Node. It imports only local `.mjs` files and has no DOM, canvas, HTTP, timer, or wall-clock dependency. No build step or runtime npm dependencies are required.
+
+The host owns event delivery and prediction transport. The engine owns observations, phases, prediction interpretation and placement, selections, committed text, Undo, and the Gaussian click-delay model. Each call to `createOneClickEngine` creates an independent session.
+
+## Import and lifecycle
+
+Browser module (adjust the URL to the page):
+
+```html
+<script type="module">
+  import {createOneClickEngine} from '../js/oneclick/engine/index.mjs';
+  const engine = createOneClickEngine();
+  const {snapshot, effects} = engine.dispatch({type: 'initialize', time: 0});
+  // Send effects to your prediction service, then dispatch its responses.
+</script>
+```
+
+Node, from the repository root:
+
+```js
+import {createOneClickEngine} from './js/oneclick/engine/index.mjs';
+const engine = createOneClickEngine({rotateIndex: 5});
+const {snapshot, effects} = engine.dispatch({type: 'initialize', time: 0});
+```
+
+Run `node examples/engine-replay.mjs` for a complete initialization, click, and prediction-response example with fixed responses. The Python bridge in the sibling simulator checkout can send the same events to the persistent Node worker described below.
+
+Configuration supports `rotateIndex` (integer 0–20, default 5), `useClickOffset` (default true), `wordsPerLetter` (1 to `n_pred`, default `n_pred`: the most completions one letter's key may show; the clock IDs keep `n_pred` slots per letter, so only which words are placed changes) and `commands` (default none): a list like `[{word: 'set', label: 'Settings'}]`. When the letters typed so far can be a command's word (the literal decode or a BEST word), one more word clock (`CLOCK_IDS.command`, labelled with the command) becomes selectable; choosing it with Enter types nothing, clears the letters and sets `last_selection.command` for the host. Without commands the words group and snapshots are exactly as before. Shared defaults live in `config.mjs` and `keyboard-config.mjs`; the existing UI configuration modules re-export them. The alphabet is a–z and apostrophe, in that order. There are 27 likelihoods per click; EOW is not a 28th symbol.
+
+Enter selects the active word clock closest to the learned click delay: `abs(clickResidual - offset)`. This applies to prefix, BEST, literal, and Undo clocks. The offset is zero until three non-Undo commits have trained the model, then it is the model's current mean (`delay_model.mu`). Training still uses the original, uncompensated residual, so compensation does not get subtracted twice. Between-word Undo restores the previous model update; if that drops the sample count below three, compensation becomes zero again. The browser and Node engine share this default. Set `useClickOffset: false` explicitly to reproduce the original uncompensated Enter behavior. Space likelihood calculations are unchanged.
+
+## Events and results
+
+`dispatch(event)` returns `{snapshot, effects}` synchronously. `getSnapshot()` returns the current snapshot without changing state. Returned objects and response data are detached from internal state. Dispatch `initialize` once; create another instance to restart. Time values are finite seconds from a consistent host time base. The engine never reads the time itself.
+
+| Event `type` | Additional fields | Behavior |
+| --- | --- | --- |
+| `initialize` | `time` | Emits 27 character requests and one word request. |
+| `character-response` | `index`, `data: {results: [{token, logProb}]}`, `time` | Normalizes one transition-matrix row using the original flooring rules. |
+| `prediction-response` | `data: {prefix: [{text, logprob}], best: [{text, logprob}]}`, `time` | Deduplicates/ranks predictions; on readiness, assigns word clocks and rephases letters. |
+| `frame` | `group: 'letters'` or `'words'`, `time` | Advances that group by exactly one phase bin and updates its last-frame timestamp. |
+| `space` | `time` | Appends a letter-likelihood row and requests predictions. Ignored before readiness. |
+| `enter` | `time` | Chooses the nearest active word clock, commits or undoes, clears observations, and requests predictions. Ignored before readiness. |
+| `speed-change` | `index` | Sets the speed index; after readiness, resets only letter-clock phases and period. |
+| `word-clock-reflow` | none | Rebuilds word placement and resets active word phases; the browser sends this on resize. |
+
+The browser sends separate letter and word frame events with separate timestamp readings, matching the original callbacks. A stalled callback advances one bin, regardless of elapsed time. Click likelihood uses the current phase plus time since that group's last frame. A simulator must therefore generate frame events as well as clicks; sending a late click alone does not advance the clocks.
+
+Effects are data, not automatically executed operations:
+
+```js
+{type: 'predict-characters', index: 0, left: 'a'}
+{type: 'predict-words', left: 'we like ', numBest: 10, numPrefix: 25,
+ distribs: [{distrib: [{text: 'a', logProb: -2.1}, /* 26 more */]}],
+ config: 'nomon'}
+```
+
+`prediction-transport.mjs` maps these effects to the existing endpoints. It delivers response events back to `Keyboard`, which supplies timestamps and dispatches them. URLs and HTTP stay outside the engine. Predictors provide likelihoods with the existing field names: `logProb` for characters/observations and `logprob` for word candidates.
+
+## Snapshot contract
+
+- `layout_revision`: increments when word placement is rebuilt; renderers use it to avoid resetting widgets on incomplete character responses.
+- `ready`, `rotate_index`, `typed`, `typed_versions`: readiness, current speed index, committed left context, and Undo history.
+- `observations`: numeric rows in alphabet order; `formatted_observations`: the same rows in service format. These are Gaussian log likelihoods, not normalized character posteriors.
+- `words_by_letter`, `best_words`, `literal_word`, `top_word`, `valid_word_indices`, `undo_hint`: the displayed prediction arrangement. This arrangement updates on responses/reflows, not automatically on every click.
+- `letters`, `words`: null before readiness; afterward each contains `period`, `num_divs_time`, `latest_time`, `phases`, and `clocks`. Each clock has `{id, label, active, phase, angle}`; angle is in radians. Pixel positions and sizes belong to the renderer.
+- `delay_model`: null before readiness; afterward includes `mu`, `sigma2`, `n_samples`, learning constants, and the last rollback snapshot.
+- `transition_matrix`: normalized character rows; missing rows appear as null while loading.
+- `cscores`, `press_seq`, `phased_seq`, `word_response_complete`, `last_selection`: parity/debug information. `last_selection` is null or `{id, location}`, where location is relative click time in seconds; it persists until another Enter selection.
+
+Word IDs are stable: prefix clocks 0–80 (`letterIndex * 3 + slot`), BEST clocks 81–83, literal clock 84, Undo 85. `CLOCK_IDS` exports the BEST base, literal, and Undo IDs. Selection ties retain the first clock in `valid_word_indices`.
+
+Snapshots describe logical phase angles. Existing canvas widgets may retain their previous hand drawing until the next frame, just as before extraction. Do not mutate snapshots expecting to change a session; use events. Snapshot serialization is for inspection/transport, not checkpoint restoration. Predictor input is expected to follow the existing service contract; malformed/non-finite service probabilities have not acquired a new recovery policy in this refactor.
+
+## Preserved behavior and boundaries
+
+- Word clocks are ordered by alphabet slot, then BEST, literal, and Undo. Word candidates are deduplicated case-insensitively with the first occurrence kept before sorting.
+- Midword Undo discards the click attempt; between-word Undo removes the last text commit. Every non-Undo commit trains the delay model, with no simulator correctness oracle. Rollback stores only one prior model update, so repeated text Undo does not repeatedly undo learning.
+- Word-response arrival order is authoritative. There are no revision IDs or stale-response filtering. Repeated responses can reset phases without recomputing a fresh letter prior.
+- The original shared response gate is retained: usually readiness follows both character and word loading, but two word responses can open the gate before the matrix completes. Missing matrix rows prevent transition-based reordering.
+- Speed changes affect only the letter period. Resize reflows word phases. Both are known existing quirks, not recommendations for future algorithm design.
+- Browser audio, focus/intro handling, fonts, widgets, and timers remain outside the engine. Old inference/LM files remain for legacy/reference purposes but are no longer imported by the active OneClick page. Unrelated tutorial code and the Python simulator are unchanged.
+
+## Verification and provenance
+
+From the repository root:
+
+```sh
+npm test
+npm run example:engine
+npm install
+npx playwright install chromium
+npm run test:browser
+```
+
+Node tests require no npm installation. Browser tests use Playwright and fixed intercepted HTTP responses against the actual page, with an isolated local HTTP server. They never depend on a live LM. For installed Chrome, use `QUICKCLICK_BROWSER_CHANNEL=chrome npm run test:browser`. `QUICKCLICK_SCREENSHOT=/absolute/path.png` saves the final browser view. `QUICKCLICK_PLAYWRIGHT` optionally selects an already installed Playwright module.
+
+The test reference folder freezes the original source, with SHA-256 hashes in `tests/engine/fixtures/source-manifest.json`. The checkout was a downloaded archive; the upstream commit is unknown. Baselines use fixed synthetic service responses and controlled timestamps, not recordings claimed to originate from the live service. The reference harness invokes original methods with drawing/network stubs and never imports the extracted engine. Reproduce fixtures with `npm run baseline:capture`; do not update them from new engine output to hide a parity failure.
+
+Original parity is checked with `useClickOffset: false`, since the frozen extraction traces predate the enabled Enter compensation. It requires exact IDs, phases, ordering, strings, and structural fields. Floating-point likelihoods and model values permit absolute error up to `1e-10`. Separate tests verify default-enabled compensation for late and early presses, the three-commit threshold, Undo, rollback, and uncompensated learning samples. The tests also cover startup response ordering, delayed callbacks, wraparound, reflows, all selectable clock categories, both Undo modes, model learning, ties, detached snapshots, independent sessions, and importing without host dependencies.
+
+Live-service availability and response quality are outside these deterministic tests. The Python/Node bridge is available as a standalone component. Simulator migration, new predictors, and behavior fixes remain separate follow-up work.
+
+## Python–Node worker
+
+`worker.mjs` is a Node-only JSON-lines adapter around this module. It is not imported by the browser and does not change the engine API or algorithm. The Python client lives in the sibling `Nomon-Simulation/OneClick_Bridge` package; its README contains the complete protocol and lifecycle contract.
+
+Start the worker with Node 22+:
+
+```sh
+node js/oneclick/engine/worker.mjs
+```
+
+Send one UTF-8 JSON object per line on stdin:
+
+```json
+{"id":1,"op":"open","protocolVersion":1,"config":{}}
+{"id":2,"op":"dispatch","event":{"type":"initialize","time":0}}
+{"id":3,"op":"snapshot"}
+{"id":4,"op":"close"}
+```
+
+Each response echoes `id`, with `ok: true` and `result`, or `ok: false` and an error `{code, message}`. Opening creates an engine without initializing it; `dispatch` returns `{snapshot, effects}` unchanged, `snapshot` returns current state, and `close` acknowledges `{closed:true}` then exits. The worker also exits at EOF. Request IDs must increase. Only one engine is owned by each worker.
+
+The open result contains metadata with protocol version, Node version, resolved engine path, and a SHA-256 of sorted `.mjs` names and file contents in this directory (including the worker). Keep the checkout stable during a session. No Git checkout or network access occurs.
+
+All numeric values must be finite. A non-finite engine result is an explicit error, never a silent JSON null. Any protocol or engine error ends the session because a failed event might already have changed state. stdout is reserved for protocol output; diagnostics use stderr. The Python host is responsible for timeouts, prediction effects, simulated time, and worker cleanup. `npm test` includes worker protocol tests in addition to the original engine parity suite.

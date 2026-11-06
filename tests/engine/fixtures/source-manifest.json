@@ -1,0 +1,18 @@
+{
+  "upstreamCommit": null,
+  "source": "Downloaded oneclick-updates-bb-rb archive; baseline captured before extraction",
+  "sha256": {
+    "js/oneclick/broderclocks.js": "0d665c4beac6cb8e9eff87e91db82c5a5159407baa57e008f933ab63142f1458",
+    "js/oneclick/broderclocks_word.js": "f77ba240adbe19a368c5cc7e98b2cc6331489bfb5396d2d8d3ccebd6c3d0a11b",
+    "js/oneclick/clock_inference_engine.js": "733fdc08919476f49fb0ffab505ade2bb2cbe77f7f36cbbdf98be02a1960a9f6",
+    "js/oneclick/clock_inference_engine_word.js": "ef2bb9fff07601197e6248c0b00acd81687aaa0873a04d3218826c75b2a6901b",
+    "js/oneclick/clock_util.js": "23e372c7fd9ba3c738c3b360a2b39063b89419ab3bb53d20892e33187616a58c",
+    "js/oneclick/clock_util_word.js": "28b24aa9c2cae07762648137103290e8fb81d0b09333e18ccccf626602fe24e3",
+    "js/oneclick/config.js": "54cb5d696a00ff4dd76f10c02c2e65830cf3274fc55bf5c597b71e28ad1f55ce",
+    "js/oneclick/info_screens.js": "30ac89b417386aa663447884e6048ee2e0da4adb519c64db451a74d3910a0b33",
+    "js/oneclick/kconfig.js": "2edaf70ceb98380e1881c2e83284a154573cd4ef8820981ec66821d8494c73b9",
+    "js/oneclick/keyboard.js": "f57bd069b1c9bedc4bfd51c503a06a01e45a05ad5fe9006621d620b4cb301076",
+    "js/oneclick/lm.js": "fe0ce0c5970141749c81995cdb380441619f2532f309a247d9bf4248cd13d16a",
+    "js/oneclick/widgets.js": "755798366a6c2d3e40ce744fe18b9451f04337df04c749012da79e3e9cdf6c5a"
+  }
+}

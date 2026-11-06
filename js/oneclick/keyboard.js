@@ -1,13 +1,21 @@
 import * as widgets from './widgets.js';
-import {setFont} from './widgets.js';
 import * as infoscreen from './info_screens.js';
 import * as kconfig from './kconfig.js';
 import * as config from './config.js';
-import * as bc from './broderclocks.js';
-import * as bc_word from './broderclocks_word.js'
-import * as lm from './lm.js';
+import {createOneClickEngine, CLOCK_IDS} from './engine/index.mjs';
+import {theme} from './theme.js';
+import {Settings} from './settings.js';
+import {executePredictionEffects} from './prediction-transport.mjs';
 
 import {makeCorsRequest} from "../cors_request.js";
+
+/**
+ * How long, in ms, word predictions can take after a press before the word clocks on
+ * screen are greyed out as out of date. Quicker replies leave them alone, so fast typing
+ * doesn't flicker.
+ * @type {number}
+ */
+const words_loading_delay = 300;
 
 /**
  * The main class that orchestrates the interactive aspects of the keyboard.
@@ -15,8 +23,8 @@ import {makeCorsRequest} from "../cors_request.js";
  * @param {boolean} first_load - Whether it is the users first time. If no backend, then null.
  * @param {Array|null} prev_data - Prior calibration and preferences data for the user. If no backend, then null.
  */
-class Keyboard{
-    constructor(user_id, first_load, prev_data){
+export class Keyboard{
+    constructor(user_id, first_load, prev_data, {transport = executePredictionEffects, now = () => Date.now() / 1000} = {}){
         console.log(prev_data);
         this.user_id = user_id;
         this.prev_data = prev_data;
@@ -33,13 +41,22 @@ class Keyboard{
         this.run_on_focus = false;
 
         window.addEventListener('keydown', function (e) {
-            e.preventDefault();
-            if (e.key === " ") {
-                this.on_press();
-            } else if (e.key === "Enter") {
-                this.on_enter();
-            }
+           e.preventDefault();
+           // While Settings is open, it takes the switch presses.
+           if (this.settings && this.settings.open) {
+              if (e.key === " ") this.settings.on_press();
+              else if (e.key === "Enter") this.settings.on_enter();
+              return;
+           }
+           if (e.key === " ") {
+              this.on_press();
+           } else if (e.key === "Enter") {
+               this.on_enter();
+           }
         }.bind(this), false);
+
+
+
         // document.onkeypress = function() {this.on_press();}.bind(this);
         document.onmousedown = function() {
             this.increment_info_screen();}.bind(this);
@@ -66,7 +83,13 @@ class Keyboard{
 
         this.full_init=false;
         this.fetched_words = false;
-        this.lm = new lm.LanguageModel(this);
+        this.now = now;
+        this.transport = transport;
+        // In the Bloom themes, typing "set" offers Settings in Finish the word (the team's pick, 28 Oct).
+        this.engine = createOneClickEngine({rotateIndex: this.rotate_index,
+            wordsPerLetter: theme.one_word ? 1 : kconfig.n_pred,
+            commands: theme.finish_card ? [{word: 'set', label: 'Settings'}] : []});
+        this.engine_snapshot = this.engine.getSnapshot();
 
         this.start_tutorial = first_load;
         this.in_info_screen = first_load;
@@ -77,21 +100,98 @@ class Keyboard{
         this.word_options = [];
         this.word_clock_start_times = []; // Track when each word clock started
         this.init_ui();
+        this.settings = theme.finish_card ? new Settings(this) : null;
+        this.send_engine_event({type: "initialize", time: this.now()});
     }
 
     /**
-     * Continues the construction process after the Promises from the language model have completed.
+     * Dispatches host events, renders engine state, and executes prediction effects.
      */
-    continue_init(){
-        this.typed_versions = [];
+    send_engine_event(event){
+        const {snapshot, effects} = this.engine.dispatch(event);
+        const previous = this.engine_snapshot;
+        this.engine_snapshot = snapshot;
+        this.full_init = snapshot.ready;
+        this.typed = snapshot.typed;
+        this.typed_versions = snapshot.typed_versions;
+        this.valid_word_indices = snapshot.valid_word_indices;
+        this.words_by_letter = snapshot.words_by_letter;
+        this.best_words = snapshot.best_words;
+        this.argmax_actual_typed_word = snapshot.literal_word;
+        this.top_word = snapshot.top_word;
+        if (snapshot.ready) {
+            if (snapshot.layout_revision !== previous.layout_revision) {
+                this.show_words_loading(!snapshot.word_response_complete);
+                this.render_word_clocks();
+                if (event.type !== "word-clock-reflow") {
+                    if (snapshot.word_response_complete) this.textbox.draw_text(snapshot.typed, snapshot.top_word, snapshot.observations.length);
+                    for (const item of snapshot.letters.clocks) {
+                        const clock = this.clockgrid.clocks[this.clockgrid.get_letter_clock_index(item.id)];
+                        clock.highlighted = true;
+                        clock.draw_face();
+                    }
+                }
+            } else if (previous.word_response_complete && !snapshot.word_response_complete) {
+                this.show_words_loading(true);
+            }
+            if (event.type === "enter" && (snapshot.typed !== previous.typed)) {
+                this.textbox.draw_text(snapshot.typed);
+                this.refresh_gaussian_plot();
+            }
+            const selection = snapshot.last_selection;
+            if (event.type === "enter" && selection?.command === "set" && this.settings &&
+                JSON.stringify(selection) !== JSON.stringify(previous.last_selection)) {
+                this.textbox.draw_text(snapshot.typed);
+                this.settings.show();
+            }
+            if (event.type === "frame") this.render_clock_hands(event.group);
+        }
+        this.transport(effects, response => this.send_engine_event({...response, time: this.now()}));
+        return snapshot;
+    }
 
-        this.bc = new bc.BroderClocks(this);
-        this.word_bc = new bc_word.BroderClocks(this);
-        this.full_init=true;
-        this.bc.init_follow_up();
-        this.word_bc.init_follow_up();
+    render_clock_hands(group){
+        const clocks = this.engine_snapshot[group].clocks;
+        for (const item of clocks) {
+            const clock = group === "letters"
+                ? this.clockgrid.clocks[this.clockgrid.get_letter_clock_index(item.id)]
+                : this.clockgrid.get_clock_for_word_logical_index(item.id, this.wordgrid);
+            if (!clock || clock.filler) continue;
+            clock.angle = item.angle;
+            clock.draw_hand();
+        }
+    }
 
-        // this.histogram.update(this.bc.clock_inf.kde.dens_li);
+    render_word_clocks(){
+        const state = this.engine_snapshot;
+        this.clockgrid.update_word_clocks(state.words_by_letter);
+        this.eowgrid.update(state.best_words, state.literal_word);
+        const command = state.valid_word_indices.includes(CLOCK_IDS.command) ? state.words.clocks[CLOCK_IDS.command].label : null;
+        this.wordgrid.update([], state.undo_hint, command);
+    }
+
+    /**
+     * Greys out the word clocks while newer word predictions load, so it is clear that the
+     * words on screen are from before the last press. Called with false when the new words
+     * arrive; they are then drawn as usual.
+     * @param {boolean} loading - Whether a word prediction request is outstanding.
+     */
+    show_words_loading(loading){
+        clearTimeout(this.words_loading_timer);
+        if (loading) {
+            this.words_loading_timer = setTimeout(() => {
+                this.set_word_clocks_stale(true);
+                this.render_word_clocks();
+            }, words_loading_delay);
+        } else {
+            this.set_word_clocks_stale(false);
+        }
+    }
+
+    set_word_clocks_stale(stale){
+        for (const clock of this.clockgrid.clocks.concat(this.eowgrid.clocks)) {
+            if (clock.is_word_clock) clock.stale = stale;
+        }
     }
 
     /**
@@ -191,6 +291,7 @@ class Keyboard{
         }
 
         this.audio = new Audio('../audio/bell.wav');
+        this.enter_audio = new Audio('../audio/enter.wav');   // add this — needs a new asset file
         this.audio_checkbox = document.getElementById("checkbox_sound");
         if (this.prev_data && this.prev_data.sound !== null){
             this.audio_checkbox.checked = this.prev_data.sound;
@@ -220,7 +321,17 @@ class Keyboard{
             kconfig.alpha_target_layout, kconfig.key_chars);
         this.textbox = new widgets.Textbox(this.output_canvas);
 
-        this.wordgrid = new widgets.WordGrid(this.clockface_canvas_word, this.clockhand_canvas_word, this.output_canvas, kconfig.num_words+1);
+        // The WordGrid hosts the UNDO clock alone in the top of the right column. Prefix
+        // word predictions live under each letter cell on the main ClockGrid; the BEST
+        // decodings plus the argmax-actual-typed word fill the End of Word box below
+        // UNDO. The EOW keyboard cell those words used to occupy now holds the plot of
+        // the click-delay model.
+        this.wordgrid = new widgets.WordGrid(this.clockface_canvas_word, this.clockhand_canvas_word, this.output_canvas, 1);
+        this.eowgrid = new widgets.EowGrid(this.clockface_canvas_word, this.clockhand_canvas_word,
+            this.output_canvas, kconfig.n_best + 1);
+        this.gaussian_plot = new widgets.GaussianPlot(this.clockface_canvas, this.clockgrid);
+        this.valid_word_indices = [];
+        this.words_by_letter = {};
 
 
         if (this.in_info_screen){
@@ -258,31 +369,21 @@ class Keyboard{
      * @param {number} index - The index (1-20) of the clock period list for the speed change.
      */
     change_speed(index){
-        var speed_index;
-        if (this.in_session){
-            if (this.allow_slider_input){
-                var sign_change = Math.sign(Math.floor(index) - this.pre_phrase_rotate_index);
+        let speed_index;
+        if (this.in_session) {
+            if (this.allow_slider_input) {
+                const sign_change = Math.sign(Math.floor(index) - this.pre_phrase_rotate_index);
                 speed_index = Math.min(Math.max(0, this.pre_phrase_rotate_index + sign_change), 20);
-                this.rotate_index = speed_index;
-                this.time_rotate = config.period_li[this.rotate_index];
-                this.bc.time_rotate = this.time_rotate;
-                this.bc.clock_inf.clock_util.change_period(this.time_rotate);
-
-                // # update the histogram
-                // this.histogram.update(this.bc.clock_inf.kde.dens_li);
             } else {
                 speed_index = this.pre_phrase_rotate_index;
             }
         } else {
             speed_index = Math.floor(index);
-
+        }
+        if (!this.in_session || this.allow_slider_input) {
             this.rotate_index = speed_index;
-            this.time_rotate = config.period_li[this.rotate_index];
-            this.bc.time_rotate = this.time_rotate;
-            this.bc.clock_inf.clock_util.change_period(this.time_rotate);
-
-            // # update the histogram
-            // this.histogram.update(this.bc.clock_inf.kde.dens_li);
+            this.time_rotate = config.period_li[speed_index];
+            this.send_engine_event({type: "speed-change", index: speed_index});
         }
         this.speed_slider_output.innerHTML = speed_index;
         this.speed_slider.value = speed_index;
@@ -293,16 +394,11 @@ class Keyboard{
      */
     on_press(){
         if (document.hasFocus()) {
-            this.play_audio();
-            if (!this.in_info_screen && !this.in_finished_screen) {
-                var time_in = Date.now() / 1000;
-
-                if (this.in_tutorial) {
-                    console.log("cur_hour", this.bc.clock_inf.clock_util.cur_hours[this.tutorial_manager.target_clock]);
-                    this.tutorial_manager.on_press(time_in);
-                }
-                this.bc.select(time_in);
-                this.lm.update_words(this.typed, this.bc.clock_inf.format_observations());
+            this.play_audio(false);
+            if (!this.in_info_screen && !this.in_finished_screen && this.full_init) {
+                const time = this.now();
+                if (this.in_tutorial) this.tutorial_manager.on_press(time);
+                this.send_engine_event({type: "space", time});
                 if (this.in_session) {
                     this.allow_slider_input = false;
                     this.pre_phrase_rotate_index = this.rotate_index;
@@ -313,24 +409,18 @@ class Keyboard{
 
     on_enter(){
         if (document.hasFocus()) {
-            this.play_audio();
-            if (!this.in_info_screen && !this.in_finished_screen) {
-                var time_in = Date.now() / 1000;
-                var word_index = this.word_bc.select(time_in);
-
-                if (word_index === kconfig.num_words) {
-                    if (this.bc.clock_inf.observations.length == 0 && this.typed_versions.length > 0) {
-                        this.typed = this.typed_versions.pop();
-                        this.textbox.draw_text(this.typed);
-                    }
-                } else {
-                    console.log("typed: ", this.typed);
-                    this.update_text(this.typed.concat(this.lm.all_options[word_index].text).concat(" "));
-                }
-                this.bc.clock_inf.observations = [];
-                this.lm.update_words(this.typed, []);
+            this.play_audio(true);
+            if (!this.in_info_screen && !this.in_finished_screen && this.full_init) {
+                this.send_engine_event({type: "enter", time: this.now()});
             }
         }
+    }
+
+    refresh_gaussian_plot(){
+        if (!this.gaussian_plot) return;
+        const model = this.engine_snapshot?.delay_model;
+        if (!model) this.gaussian_plot.draw();
+        else this.gaussian_plot.update(model.mu, model.sigma2, model.n_samples);
     }
 
     /**
@@ -370,21 +460,11 @@ class Keyboard{
         this.winner_clock.draw_face();
     }
 
-    /**
-     * Triggers the process of redrawing the word clocks and labels after the Language Model updates.
-     */
-    on_word_load(){
-        if (!this.full_init) {
-            this.continue_init();
-        }
-        
-        if (this.lm.full_word_update_complete) {
-            this.textbox.draw_text(this.typed, this.lm.all_options[0].text, this.bc.clock_inf.observations.length);
-        }
-        this.wordgrid.update(this.lm.all_options);
-
-        this.bc.continue_select();
+    /** Preserve the existing resize-triggered reflow through the shared engine. */
+    update_inline_word_clocks(){
+        this.send_engine_event({type: "word-clock-reflow"});
     }
+
     init_locs(){
         var key_chars = kconfig.key_chars;
         this.N_rows = key_chars.length;
@@ -796,18 +876,17 @@ class Keyboard{
      */
     animate(){
         if (this.full_init) {
-            var time_in = Date.now()/1000;
-            this.bc.clock_inf.clock_util.increment();
-            this.word_bc.clock_inf.clock_util.increment();
+            this.send_engine_event({type: "frame", group: "letters", time: this.now()});
+            this.send_engine_event({type: "frame", group: "words", time: this.now()});
         }
     }
 
     /**
      * Plays a bell sound when the user clicks their switch
      */
-    play_audio(){
+    play_audio(is_enter){
         if (this.audio_checkbox.checked){
-            this.audio.play();
+            (is_enter ? this.enter_audio : this.audio).play();
         }
     }
 
@@ -824,16 +903,31 @@ class Keyboard{
         this.clockhand_canvas.calculate_size();
         this.clockgrid.clocks = [];
         this.clockgrid.generate_layout();
-        for (var clock_ind in this.clockgrid.clocks){
-            var clock = this.clockgrid.clocks[clock_ind];
-            if (clock != null){
-                clock.draw_face();
-            }
+        this.clockgrid.draw_all_faces();
+
+        // Everything the word clocks are drawn into has to be resized before
+        // update_inline_word_clocks repopulates them. The output canvas (textbox, UNDO and
+        // End of Word boxes) sits at the same CSS offset as the word canvases, as in the
+        // constructor; screen_height is in canvas pixels, which pushed it off screen.
+        var word_canvas_y = this.keygrid_canvas.screen_height / 2 + this.keygrid_canvas.topbar_height;
+        this.output_canvas.calculate_size(word_canvas_y);
+        this.clockface_canvas_word.calculate_size(word_canvas_y);
+        this.clockhand_canvas_word.calculate_size(word_canvas_y);
+        this.wordgrid.calculate_size();
+        this.eowgrid.calculate_size();
+        this.eowgrid.generate_clocks();
+        this.textbox.calculate_size();
+
+        if (this.engine_snapshot?.ready){
+            this.update_inline_word_clocks();
+        } else {
+            this.wordgrid.draw_box();
+            this.eowgrid.draw_box();
         }
 
-        this.output_canvas.calculate_size(this.keygrid_canvas.screen_height);
-        this.wordgrid.calculate_size();
-        this.textbox.calculate_size();
+        // Sized from the EOW cell bounds, so this must follow clockgrid.generate_layout.
+        this.gaussian_plot.calculate_size();
+        this.refresh_gaussian_plot();
 
         if (this.in_info_screen){
             this.info_canvas.calculate_size(0);
@@ -843,11 +937,3 @@ class Keyboard{
         }
     }
 }
-
-const params = new URLSearchParams(document.location.search);
-const font = params.get("font") || 'regular';
-
-setFont(font);
-
-let keyboard = new Keyboard(null, false, null);
-setInterval(keyboard.animate.bind(keyboard), config.ideal_wait_s*1000);

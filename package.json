@@ -1,0 +1,16 @@
+{
+  "name": "nomon-one-click",
+  "private": true,
+  "scripts": {
+    "test": "node --test tests/engine/engine.test.mjs tests/engine/worker.test.mjs",
+    "test:browser": "node tests/engine/browser-smoke.mjs",
+    "baseline:capture": "node tests/engine/capture-baseline.mjs",
+    "example:engine": "node examples/engine-replay.mjs"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "devDependencies": {
+    "playwright": "1.62.1"
+  }
+}

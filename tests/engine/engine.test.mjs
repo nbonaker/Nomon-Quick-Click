@@ -1,0 +1,205 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import crypto from 'node:crypto';
+import {spawnSync} from 'node:child_process';
+import {createOneClickEngine, CLOCK_IDS} from '../../js/oneclick/engine/index.mjs';
+const traces=JSON.parse(fs.readFileSync(new URL('./fixtures/baseline.json',import.meta.url)));
+function equivalent(actual,expected,path='') {
+    if(typeof expected==='number') {
+        if (path.includes('.phases[') || path.includes('.valid_word_indices[') || path.endsWith('.id') || path.endsWith('_seq')) {
+            assert.equal(actual, expected, path); return;
+        }
+        assert.ok(typeof actual==='number' && Math.abs(actual-expected)<=1e-10,`${path}: ${actual} != ${expected}`);
+    } else if(Array.isArray(expected)) {
+        assert.ok(Array.isArray(actual),path);assert.equal(actual.length,expected.length,`${path}.length`);
+        expected.forEach((x,i)=>equivalent(actual[i],x,`${path}[${i}]`));
+    } else if(expected && typeof expected==='object') {
+        const additional = path.endsWith('.snapshot') ? ['rotate_index', 'layout_revision'] :
+            (path.endsWith('.letters') || path.endsWith('.words')) ? ['clocks'] : [];
+        assert.deepEqual(Object.keys(actual).filter(k=>!additional.includes(k)).sort(),Object.keys(expected).sort(),path);
+        for(const key of Object.keys(expected))equivalent(actual?.[key],expected[key],`${path}.${key}`);
+    } else assert.equal(actual,expected,path);
+}
+for(const trace of traces)test(`original parity: ${trace.name}`,()=>{
+ // Frozen pre-extraction traces intentionally retain uncompensated Enter selection.
+ const engine=createOneClickEngine({useClickOffset: false});
+ for(const [index,step] of trace.steps.entries()) {
+  let result;for(const event of step.events)result=engine.dispatch(event);
+  equivalent(result,{snapshot:step.snapshot,effects:step.effects},`${trace.name} checkpoint ${index} ${step.label}`);
+ }
+});
+
+function offsetEngine(config = {}) {
+ const engine = createOneClickEngine({rotateIndex: 20, ...config});
+ const initial = engine.dispatch({type: 'initialize', time: 0});
+ for (const effect of initial.effects) {
+  if (effect.type === 'predict-characters') engine.dispatch({type: 'character-response', time: 0,
+   index: effect.index, data: {results: [..."abcdefghijklmnopqrstuvwxyz'"].map(token => ({token, logProb: Math.log(1/27)}))}});
+ }
+ loadOffsetWord(engine);
+ return engine;
+}
+function loadOffsetWord(engine) {
+ engine.dispatch({type: 'prediction-response', time: engine.getSnapshot().words?.latest_time ?? 0,
+  data: {prefix: [{text: 'hello', logprob: 0}], best: []}});
+}
+function pressWithOffset(engine, id, offset) {
+ const group = engine.getSnapshot().words, step = group.period / group.num_divs_time;
+ let elapsed = group.period / 2 - group.phases[id] * step + offset;
+ while (elapsed < 0) elapsed += group.period;
+ const time = group.latest_time + elapsed;
+ for (let frame = 1; frame * step <= elapsed + 1e-12; frame++) {
+  engine.dispatch({type: 'frame', group: 'words', time: group.latest_time + frame * step});
+ }
+ return engine.dispatch({type: 'enter', time}).snapshot;
+}
+function trainOffset(engine, count, offset) {
+ for (let i = 0; i < count; i++) {
+  const id = engine.getSnapshot().valid_word_indices[0];
+  const result = pressWithOffset(engine, id, offset);
+  assert.equal(result.last_selection.id, id);
+  assert.ok(Math.abs(result.last_selection.location - offset) < 1e-10);
+  loadOffsetWord(engine);
+ }
+}
+test('Enter uses the learned offset by default after three commits, with an explicit opt-out', () => {
+ for (const count of [0, 1, 2, 3]) {
+  const enabled = offsetEngine(), disabled = offsetEngine({useClickOffset: false});
+  trainOffset(enabled, count, .1); trainOffset(disabled, count, .1);
+  assert.deepEqual(enabled.getSnapshot(), disabled.getSnapshot());
+  const before = enabled.getSnapshot(), word = before.valid_word_indices[0];
+  // Near the decision boundary: noon-only selection picks Undo, while the learned
+  // positive delay makes the late word click more likely once bootstrap completes.
+  const compensated = pressWithOffset(enabled, word, .23);
+  const uncompensated = pressWithOffset(disabled, word, .23);
+  assert.equal(uncompensated.last_selection.id, CLOCK_IDS.undo);
+  assert.equal(compensated.last_selection.id, count < 3 ? CLOCK_IDS.undo : word);
+  if (count === 3) {
+   assert.equal(compensated.typed, 'hello '.repeat(4));
+   assert.ok(Math.abs(compensated.delay_model.mu - (.9 * before.delay_model.mu + .1 * .23)) < 1e-10);
+   assert.ok(Math.abs(compensated.last_selection.location - .23) < 1e-10);
+  }
+ }
+});
+test('learned offset also applies to Undo; rollback restores learning and bootstrap gating', () => {
+ const enabled = offsetEngine(), disabled = offsetEngine({useClickOffset: false});
+ trainOffset(enabled, 3, .1); trainOffset(disabled, 3, .1);
+ const before = enabled.getSnapshot();
+ // With Undo at a late .21 seconds, its competing word is at -.19 seconds.
+ const result = pressWithOffset(enabled, CLOCK_IDS.undo, .21);
+ assert.equal(result.last_selection.id, CLOCK_IDS.undo);
+ assert.equal(pressWithOffset(disabled, CLOCK_IDS.undo, .21).last_selection.id, before.valid_word_indices[0]);
+ assert.equal(result.typed, 'hello '.repeat(2));
+ assert.equal(result.delay_model.n_samples, 2);
+ assert.equal(result.delay_model.mu, before.delay_model.last_update.mu);
+ loadOffsetWord(enabled);
+ assert.equal(pressWithOffset(enabled, before.valid_word_indices[0], .23).last_selection.id, CLOCK_IDS.undo);
+});
+test('negative learned offsets compensate early Enter clicks', () => {
+ const enabled = offsetEngine(), disabled = offsetEngine({useClickOffset: false});
+ trainOffset(enabled, 8, -.15); trainOffset(disabled, 8, -.15);
+ assert.ok(enabled.getSnapshot().delay_model.mu < 0);
+ const word = enabled.getSnapshot().valid_word_indices[0];
+ assert.equal(pressWithOffset(enabled, word, -.22).last_selection.id, word);
+ assert.equal(pressWithOffset(disabled, word, -.22).last_selection.id, CLOCK_IDS.undo);
+});
+
+test('reference source hashes match the pre-extraction manifest',()=>{
+ const manifest=JSON.parse(fs.readFileSync(new URL('./fixtures/source-manifest.json',import.meta.url)));
+ for(const name of fs.readdirSync(new URL('./reference/',import.meta.url)).filter(x=>x.endsWith('.js'))) {
+  const hash=crypto.createHash('sha256').update(fs.readFileSync(new URL(`./reference/${name}`,import.meta.url))).digest('hex');
+  assert.equal(hash,manifest.sha256[`js/oneclick/${name}`],name);
+ }
+});
+function readyEngine() {
+ const engine=createOneClickEngine();
+ for(const step of traces[0].steps.slice(0,29))for(const event of step.events)engine.dispatch(event);
+ assert.ok(engine.getSnapshot().ready);return engine;
+}
+test('snapshots, response inputs and effects cannot mutate engine state',()=>{
+ const engine=readyEngine();
+ const data={prefix:[{text:'hello',logprob:-0.1}],best:[]};
+ engine.dispatch({type:'prediction-response',time:2,data});data.prefix[0].text='external mutation';
+ const saved=engine.getSnapshot();
+ const result=engine.dispatch({type:'space',time:2.01});
+ const after=engine.getSnapshot();
+ result.snapshot.letters.phases.fill(-1);result.snapshot.typed_versions.push('external');
+ result.snapshot.observations[0][0]=123;result.snapshot.words_by_letter.h[0].text='external';
+ result.effects[0].distribs[0].distrib[0].logProb=123;
+ assert.deepEqual(engine.getSnapshot(),after);
+ assert.equal(saved.words_by_letter.h[0].text,'hello');
+ assert.deepEqual(JSON.parse(JSON.stringify(after)),after);
+});
+test('sessions are independent and ticks advance exactly once, even after a stall',()=>{
+ const a=readyEngine(),b=readyEngine(),before=b.getSnapshot();
+ const result=a.dispatch({type:'frame',group:'letters',time:1000}).snapshot;
+ assert.deepEqual(result.letters.phases,before.letters.phases.map(x=>(x+1)%before.letters.num_divs_time));
+ assert.deepEqual(result.words,before.words);
+ assert.deepEqual(b.getSnapshot(),before);
+ a.dispatch({type:'speed-change',index:20});assert.equal(a.getSnapshot().words.period,before.words.period);
+ assert.equal(a.getSnapshot().letters.period,0.84);
+});
+test('labels and rendered angles describe the selectable logical clocks',()=>{
+ const s=readyEngine().getSnapshot();
+ assert.deepEqual(s.words.clocks.filter(c=>c.active).map(c=>c.id),s.valid_word_indices);
+ for(const group of [s.letters,s.words])for(const clock of group.clocks){
+  assert.equal(clock.phase,group.phases[clock.id]);
+  assert.equal(clock.angle,-Math.PI+(-Math.PI/2+2*Math.PI*clock.phase/group.num_divs_time));
+ }
+ assert.equal(s.words.clocks[85].label,'Undo');
+});
+test('import has no browser, timer, network or wall-clock dependency',()=>{
+ const url=new URL('../../js/oneclick/engine/index.mjs',import.meta.url).href;
+ const script=`const fail=()=>{throw Error('host dependency')};
+ globalThis.setInterval=globalThis.setTimeout=globalThis.fetch=fail; Date.now=fail;
+ const {createOneClickEngine}=await import(${JSON.stringify(url)});
+ const e=createOneClickEngine();e.dispatch({type:'initialize',time:0});
+ if(e.getSnapshot().ready)throw Error('Unexpected ready');`;
+ const result=spawnSync(process.execPath,['--input-type=module','-e',script],{encoding:'utf8',timeout:5000});
+ assert.equal(result.status,0,result.stderr);
+});
+test('startup gating, early input, and invalid event contracts',()=>{
+ const engine=createOneClickEngine();
+ assert.throws(()=>engine.dispatch({type:'space',time:0}),/initialize/);
+ assert.equal(engine.dispatch({type:'initialize',time:0}).effects.length,28);
+ assert.throws(()=>engine.dispatch({type:'initialize',time:1}),/already/);
+ assert.equal(engine.dispatch({type:'space',time:0}).effects.length,0);
+ assert.throws(()=>engine.dispatch({type:'frame',group:'letters'}),/finite time/);
+ assert.throws(()=>engine.dispatch({type:'frame',group:'wrong',time:1}),/group/);
+ assert.throws(()=>engine.dispatch({type:'speed-change',index:99}),/speed/);
+ assert.throws(()=>engine.dispatch({type:'unknown'}),/Unknown/);
+});
+test('wordsPerLetter caps the completions in one key and keeps the clock IDs',()=>{
+ const prefix=['the','they','that','and','you'].map((text,i)=>({text,logprob:-1-i}));
+ const placed=config=>{const engine=offsetEngine(config);
+  engine.dispatch({type:'prediction-response',time:engine.getSnapshot().words.latest_time,data:{prefix,best:[]}});
+  const s=engine.getSnapshot();return {s,texts:Object.fromEntries(Object.entries(s.words_by_letter).map(([k,v])=>[k,v.map(w=>w.text)]))};};
+ const three=placed({}),one=placed({wordsPerLetter:1});
+ assert.deepEqual(three.texts,{t:['the','they','that']});
+ assert.deepEqual(one.texts,{t:['the'],a:['and'],y:['you']});
+ assert.deepEqual(one.s.valid_word_indices,[0,57,72,CLOCK_IDS.undo]);
+ assert.equal(one.s.words.clocks[CLOCK_IDS.undo].label,'Undo');
+ for(const wordsPerLetter of [0,4,1.5])assert.throws(()=>createOneClickEngine({wordsPerLetter}),/wordsPerLetter/);
+});
+test('a command word offers its clock, and choosing it types nothing',()=>{
+ const engine=offsetEngine({commands:[{word:'set',label:'Settings'}]});
+ for(let i=0;i<3;i++)engine.dispatch({type:'space',time:engine.getSnapshot().letters.latest_time+0.01*(i+1)});
+ const latest=()=>engine.getSnapshot().words.latest_time;
+ engine.dispatch({type:'prediction-response',time:latest(),data:{prefix:[],best:[{text:'sea',logprob:0}]}});
+ let s=engine.getSnapshot();
+ assert.equal(s.words.clocks.length,CLOCK_IDS.command+1);
+ if(s.literal_word.text!=='set')assert.ok(!s.valid_word_indices.includes(CLOCK_IDS.command));
+ engine.dispatch({type:'prediction-response',time:latest(),data:{prefix:[],best:[{text:'Set',logprob:0},{text:'sea',logprob:-1}]}});
+ s=engine.getSnapshot();
+ assert.ok(s.valid_word_indices.includes(CLOCK_IDS.command));
+ assert.equal(s.words.clocks[CLOCK_IDS.command].label,'Settings');
+ const after=pressWithOffset(engine,CLOCK_IDS.command,0);
+ assert.equal(after.last_selection.id,CLOCK_IDS.command);
+ assert.equal(after.last_selection.command,'set');
+ assert.equal(after.typed,'');assert.equal(after.observations.length,0);
+ engine.dispatch({type:'prediction-response',time:latest(),data:{prefix:[],best:[{text:'set',logprob:0}]}});
+ assert.ok(!engine.getSnapshot().valid_word_indices.includes(CLOCK_IDS.command));
+ assert.equal(createOneClickEngine().dispatch({type:'initialize',time:0}).snapshot.words,null);
+ assert.throws(()=>createOneClickEngine({commands:[{word:'set'}]}),/commands/);
+});

@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html>
-<title>Nomon Keyboard</title>
+<title>Oneclick Nomon Keyboard</title>
 <link rel="icon"
       type="image/png"
       href="../icon.png">
@@ -38,7 +38,8 @@ textarea {
 }
 label {
     font-family: Helvetica, sans-serif;
-    font-size: 1.2vw ;
+    /* Scales with the window, but never below a readable size in narrow windows. */
+    font-size: max(12px, 1.2vw) ;
 }
 .toprow { vertical-align: 30%;}
 .webcam { vertical-align: 50%;}
@@ -94,7 +95,7 @@ label {
   text-decoration: none;
   display: inline-block;
   font-family: Helvetica, sans-serif;
-  font-size: 1.1vw ;
+  font-size: max(11px, 1.1vw) ;
   margin: 1px 1px;
   cursor: pointer;
   border-radius: 4px;
@@ -107,6 +108,183 @@ label {
 }
 
 </style>
+
+<style>
+#instructions-overlay {
+    position: fixed;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    background: rgba(0, 0, 0, 0.5);
+    z-index: 1000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+#instructions-box {
+    background: white;
+    border-radius: 8px;
+    padding: 40px 50px;
+    max-width: 600px;
+    width: 90%;
+    box-shadow: 0 4px 20px rgba(0,0,0,0.4);
+    font-family: Helvetica, sans-serif;
+    text-align: center;
+}
+#instructions-box h2 {
+    font-size: 1.8em;
+    margin-bottom: 20px;
+}
+#instructions-box p {
+    font-size: 1.1em;
+    color: #555;
+    margin-bottom: 30px;
+}
+#instructions-box .dismiss-hint {
+    font-size: 0.95em;
+    color: #888;
+    margin-top: 20px;
+}
+</style>
+
+<style>
+/* Bloom themes (?theme=bloom or ?theme=bloom-dark, set by js/oneclick/theme.js): Apple-style
+   colours and controls. Without the parameter none of this applies. */
+html.theme-bloom { --bg: #F2F2F7; --card: #FFFFFF; --label: #000000; --label2: rgba(60,60,67,0.6);
+    --fill: rgba(118,118,128,0.12); --track: #E5E5EA; --blue: #007AFF; --green: #34C759; }
+html.theme-bloom-dark { --bg: #000000; --card: #1C1C1E; --label: #FFFFFF; --label2: rgba(235,235,245,0.6);
+    --fill: rgba(118,118,128,0.24); --track: #3A3A3C; --blue: #0A84FF; --green: #30D158; }
+html[class*="theme-bloom"] body { background: var(--bg); color: var(--label); }
+html[class*="theme-bloom"] label, html[class*="theme-bloom"] .btn, html[class*="theme-bloom"] select,
+html[class*="theme-bloom"] #instructions-box, html[class*="theme-bloom"] .output_text {
+    font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', system-ui, sans-serif; }
+html[class*="theme-bloom"] #top_bar_top, html[class*="theme-bloom"] #top_bar_bottom { align-items: center; padding: 4px 8px; }
+html[class*="theme-bloom"] label { color: var(--label2); }
+html[class*="theme-bloom"] label b { font-weight: 500; }
+html[class*="theme-bloom"] #speed_slider_value, html[class*="theme-bloom"] #info_label i { color: var(--label); font-style: normal; }
+html[class*="theme-bloom"] .slider { height: 4px; border-radius: 2px; background: var(--track); opacity: 1; vertical-align: middle; }
+html[class*="theme-bloom"] .slider::-webkit-slider-thumb { width: 24px; height: 24px; border-radius: 50%; background: #FFFFFF;
+    box-shadow: 0 0.5px 4px rgba(0,0,0,0.12), 0 6px 13px rgba(0,0,0,0.12); }
+html[class*="theme-bloom"] .slider::-moz-range-thumb { width: 24px; height: 24px; border-radius: 50%; background: #FFFFFF; border: none; }
+html[class*="theme-bloom"] select { -webkit-appearance: none; appearance: none; border: none; border-radius: 8px; padding: 6px 12px;
+    background: var(--fill); color: var(--label); font-size: 14px; font-weight: 500; }
+html[class*="theme-bloom"] input[type="checkbox"] { -webkit-appearance: none; appearance: none; position: relative; width: 51px; height: 31px;
+    margin: 0 6px; border-radius: 16px; background: var(--fill); vertical-align: middle; cursor: pointer; transition: background .2s; }
+html[class*="theme-bloom"] input[type="checkbox"]::after { content: ''; position: absolute; top: 2px; left: 2px; width: 27px; height: 27px;
+    border-radius: 50%; background: #FFFFFF; box-shadow: 0 3px 8px rgba(0,0,0,0.15), 0 3px 1px rgba(0,0,0,0.06); transition: left .2s; }
+html[class*="theme-bloom"] input[type="checkbox"]:checked { background: var(--green); }
+html[class*="theme-bloom"] input[type="checkbox"]:checked::after { left: 22px; }
+html[class*="theme-bloom"] .btn { border-radius: 999px; padding: 7px 16px; font-size: 15px; font-weight: 600; }
+html[class*="theme-bloom"] .clickable { background-color: var(--blue); }
+html[class*="theme-bloom"] #help_button { min-width: 34px; padding: 7px 0; background: var(--fill); color: var(--label); }
+html[class*="theme-bloom"] .output_text { box-sizing: border-box; padding: 14px 22px; border: none; border-radius: 20px; background: var(--card);
+    color: var(--label); font-size: 40px; font-weight: 500; letter-spacing: -0.02em; outline: none; }
+html[class*="theme-bloom"] .output_text span[style*="grey"] { color: var(--label2) !important; font-style: normal !important; }
+html[class*="theme-bloom"] .output_text span[style*="visibility"] { color: var(--blue); font-weight: 300; }
+html[class*="theme-bloom"] #instructions-box { background: var(--card); color: var(--label); border-radius: 20px; }
+html[class*="theme-bloom"] #instructions-box p, html[class*="theme-bloom"] #instructions-box .dismiss-hint { color: var(--label2); }
+html[class*="theme-bloom"] .theme-brand { display: flex; align-items: center; gap: 9px; font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', system-ui, sans-serif;
+    font-size: 17px; letter-spacing: -0.01em; color: var(--label); white-space: nowrap; }
+html[class*="theme-bloom"] .theme-brand b { font-weight: 600; }
+html[class*="theme-bloom"] .theme-brand span:last-child { color: var(--label2); }
+html[class*="theme-bloom"] .theme-logo { width: 28px; height: 28px; border-radius: 7px; background: #1C1C1E; display: grid; place-items: center; }
+html[class*="theme-bloom"] .theme-hidden { display: none !important; }
+html[class*="theme-bloom"] #top_bar_top { display: flex; align-items: center; justify-content: flex-start; gap: 14px; padding: 12px 22px 8px; white-space: nowrap; }
+html[class*="theme-bloom"] .theme-info { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; padding-left: 8px; font-size: 14px; color: var(--label2); }
+html[class*="theme-bloom"] .theme-info label, html[class*="theme-bloom"] .theme-info b, html[class*="theme-bloom"] .theme-info i { padding: 0 !important; font-weight: 400; color: var(--label2) !important; }
+html[class*="theme-bloom"] .theme-speed { display: inline-flex; align-items: center; gap: 8px; font-size: 15px; color: var(--label2);
+    font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', system-ui, sans-serif; }
+html[class*="theme-bloom"] .theme-speed #speed_slider_value { color: var(--label); font-weight: 600; }
+html[class*="theme-bloom"] .theme-stepper { display: inline-flex; align-items: center; height: 32px; border-radius: 8px; background: var(--fill); }
+html[class*="theme-bloom"] .theme-stepper button { width: 40px; height: 32px; padding: 0; border: 0; background: none; color: var(--label); font-size: 21px; cursor: pointer; }
+html[class*="theme-bloom"] .theme-stepper button + button { box-shadow: inset 1px 0 0 rgba(60,60,67,0.29); }
+html[class*="theme-bloom"] .theme-switch { display: inline-flex; align-items: center; gap: 4px; font-size: 15px; font-weight: 500; cursor: pointer; }
+html[class*="theme-bloom"] .theme-sound { display: inline-flex; flex-direction: row-reverse; align-items: center; gap: 4px; font-size: 15px; }
+html[class*="theme-bloom"] .btn.theme-soft { background: var(--fill); color: var(--blue); }
+html[class*="theme-bloom"] .theme-info.theme-quiet { visibility: hidden; }
+/* Narrower windows: the bar wraps onto a second row instead of running off the edge. */
+@media (max-width: 1100px) {
+    html[class*="theme-bloom"] #top_bar_top { flex-wrap: wrap; row-gap: 8px; }
+    html[class*="theme-bloom"] .theme-info { display: none; }
+}
+html[class*="theme-bloom"] .output_text::before { content: 'Your message'; display: block; margin-bottom: 6px; font-size: 12px; font-weight: 500;
+    letter-spacing: 0.04em; text-transform: uppercase; color: var(--label2); }
+/* The dyslexia-friendly font in the message and Settings, when it's chosen. */
+html.theme-dyslexic .output_text, html.theme-dyslexic .ts-panel, html.theme-dyslexic .ts-leave { font-family: 'OpenDyslexic', sans-serif; }
+/* Settings (js/oneclick/settings.js): cards over the keys, and "Leave settings" over the Finish the word card. */
+.ts-panel, .ts-leave { position: absolute; z-index: 40; display: none; box-sizing: border-box; color: var(--label);
+    font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', system-ui, sans-serif; }
+.ts-panel.ts-open, .ts-leave.ts-open { display: flex; flex-direction: column; }
+.ts-panel { gap: 8px; padding: 0 6px 6px; background: var(--bg); }
+.ts-head { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; padding: 6px 10px 0; font-size: 13px; color: var(--label2); }
+.ts-title { font-size: 12px; font-weight: 500; letter-spacing: 0.04em; text-transform: uppercase; color: var(--label2); }
+.ts-help { text-align: right; }
+.ts-grid { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(3, 1fr); grid-auto-rows: 1fr; gap: 8px; }
+.ts-card { position: relative; overflow: hidden; border-radius: 16px; background: var(--card); transition: background .2s; }
+.ts-card.ts-wide { grid-column: span 2; }
+.ts-card.ts-hit { background: #D8F3DF; }
+html.theme-bloom-dark .ts-card.ts-hit { background: #1E4D2B; }
+.ts-card canvas, .ts-done canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.ts-text { position: absolute; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; gap: 3px; pointer-events: none; }
+.ts-text b { font-size: 20px; font-weight: 600; letter-spacing: -0.01em; }
+.ts-text span { font-size: 15px; color: var(--label2); }
+.ts-caption { position: absolute; top: 50%; transform: translateY(-50%); font-size: 13px; color: var(--label2); }
+.ts-leave { gap: 10px; padding: 16px 20px; border-radius: 20px; background: var(--card); }
+.ts-leave-head { display: flex; justify-content: space-between; align-items: center; }
+.ts-badge { padding: 4px 9px; border-radius: 7px; background: var(--fill); font-size: 13px; font-weight: 600; color: var(--label2); }
+.ts-done { position: relative; flex: 0 0 64px; }
+.ts-done .ts-text { flex-direction: row; align-items: baseline; gap: 10px; }
+.ts-rest { margin: 0; font-size: 15px; line-height: 1.4; color: var(--label2); }
+</style>
+
+<div id="instructions-overlay">
+    <div id="instructions-box">
+        <h2>Welcome to Nomon QuickClick! </h2>
+        <p>In this version, you only need to press the <strong>Space bar</strong> once to select a letter: press it when the clock is aligned at noon for the letter you want. As you select letters, a list of predicted words will appear in the box at the bottom-right of your screen. Once you see your desired word, press the <strong>Enter</strong> key when the clock is aligned at noon for that word to select it. </p>
+        <div class="dismiss-hint">
+          Press <strong>Space bar</strong> to start typing, or press <strong>Enter</strong> to watch a demo first.
+        </div>
+    </div>
+</div>
+
+<!-- <script>
+    (function() {
+        function dismissOverlay(e) {
+            if (e.code === 'Space') {
+                var overlay = document.getElementById('instructions-overlay');
+                if (overlay && overlay.style.display !== 'none') {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    overlay.style.display = 'none';
+                    document.removeEventListener('keydown', dismissOverlay, true);
+                }
+            }
+        }
+        document.addEventListener('keydown', dismissOverlay, true);
+    })();
+</script> -->
+
+<script>
+    (function() {
+        function handleOverlayKey(e) {
+            var overlay = document.getElementById('instructions-overlay');
+            if (!overlay || overlay.style.display === 'none') return;
+
+            if (e.code === 'Space') {
+                e.preventDefault();
+                e.stopPropagation();
+                overlay.style.display = 'none';
+                document.removeEventListener('keydown', handleOverlayKey, true);
+            } else if (e.code === 'Enter') {
+                e.preventDefault();
+                e.stopPropagation();
+                overlay.style.display = 'none';
+                document.removeEventListener('keydown', handleOverlayKey, true);
+                window.location.href = 'quickclick_tutorial.html';
+            }
+        }
+        document.addEventListener('keydown', handleOverlayKey, true);
+      })();
+</script>
 
 <body scroll="no" style="overflow: hidden">
 
@@ -123,11 +301,13 @@ label {
       <label for="font_dropdown"><b>Font:</b></label>
           <select id="font_dropdown">
             <option value="regular">Regular</option>
-            <option value="dyslexic">Dyslexic</option>
+            <option value="dyslexic">Dyslexia-friendly</option>
           </select>
     </div>
     <div>
-        <label for="checkbox"
+        <!-- Learn/Pause/TTS are hidden from the UI but kept in the DOM so keyboard.js
+             can still read their .checked state. Delete the style attribute to show one again. -->
+        <label for="checkbox" style="display: none;"
           onmousedown="event.preventDefault()"
           onclick="
             console.log('label:click');
@@ -148,7 +328,7 @@ label {
           />
         <b>Learn</b>
         </label>
-        <label for="checkbox"
+        <label for="checkbox" style="display: none;"
           onmousedown="event.preventDefault()"
           onclick="
             console.log('label:click');
@@ -168,6 +348,27 @@ label {
             "
           />
         <b>Pause</b>
+        </label>
+        <label for="checkbox" style="display: none;"
+          onmousedown="event.preventDefault()"
+          onclick="
+            console.log('label:click');
+            if (this === event.target) {
+              console.log('label === event.target');
+              console.log('label:click preventDefault()');
+              // prevent focus and click
+              event.preventDefault();
+              // call click on the labeled control
+              this.control && this.control.click();
+            }
+          ">
+          <input id="checkbox_tts" type="checkbox"
+            onmousedown="event.preventDefault()"
+            onclick="
+              console.log('checkbox:click', `checked = ${this.checked}`);
+            "
+          />
+        <b>TTS</b>
         </label>
         <label for="checkbox"
           onmousedown="event.preventDefault()"
@@ -189,27 +390,6 @@ label {
             "
           />
         <b>Sound</b>
-        </label>
-        <label for="checkbox"
-          onmousedown="event.preventDefault()"
-          onclick="
-            console.log('label:click');
-            if (this === event.target) {
-              console.log('label === event.target');
-              console.log('label:click preventDefault()');
-              // prevent focus and click
-              event.preventDefault();
-              // call click on the labeled control
-              this.control && this.control.click();
-            }
-          ">
-          <input id="checkbox_tts" type="checkbox"
-            onmousedown="event.preventDefault()"
-            onclick="
-              console.log('checkbox:click', `checked = ${this.checked}`);
-            "
-          />
-        <b>TTS</b>
         </label>
     </div>
 </div>
@@ -275,7 +455,7 @@ Your browser does not support the canvas element.
     });
 </script>
 
-<script type="module" src="../js/oneclick/keyboard.js"></script>
+<script type="module" src="../js/oneclick/browser.mjs"></script>
 
 </body>
 </html>

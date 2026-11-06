@@ -24,6 +24,9 @@ export class BroderClocks {
         this.abs_click_times = [];
         this.rel_click_times = [];
 
+        this.press_seq = 0;
+        this.phased_seq = -1;
+
         this.time_rotate = this.parent.time_rotate;
         this.clock_inf.clock_util.change_period(this.time_rotate);
     }
@@ -34,6 +37,8 @@ export class BroderClocks {
      * @param {float} time_in - The epoch-timestamp in ms that the user clicked their switch.
      */
     select(time_in) {
+
+        this.press_seq += 1;
 
         this.clock_inf.add_click(time_in - this.latest_time);
         if (config.is_learning) {
@@ -54,8 +59,13 @@ export class BroderClocks {
      * @param {Boolean} results.5 - ? need to figure this out
      */
     continue_select() {
-        if (this.clock_inf.observations > 0) {
-            this.init_round(false, true, this.clock_inf.letter_probs());
+        var fresh = (this.press_seq !== this.phased_seq);
+        var prior = (fresh && this.clock_inf.observations.length > 0)
+            ? this.clock_inf.letter_probs()
+            : null;
+        if (prior) {
+            this.phased_seq = this.press_seq;
+            this.init_round(false, true, prior);
         } else {
             this.init_round(false, false, []);
         }
@@ -130,9 +140,10 @@ export class BroderClocks {
         this.clock_inf.handicap_cscores(is_win, is_start);
         top_score = this.clock_inf.cscores[this.clock_inf.sorted_inds[0]];
 
+        var clockgrid = this.parent.clockgrid;
         for (var i in this.clock_inf.clocks_li) {
-            clock_ind = this.clock_inf.clocks_li[i];
-            clock = this.parent.clockgrid.clocks[clock_ind];
+            var letter_idx = this.clock_inf.clocks_li[i];
+            clock = clockgrid.clocks[clockgrid.get_letter_clock_index(letter_idx)];
 
             clock.highlighted = true;
             clock.draw_face();

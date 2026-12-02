@@ -49,17 +49,21 @@ export function createOneClickEngine({rotateIndex = config.default_rotate_ind,
     if (!Number.isInteger(rotateIndex) || !config.period_li[rotateIndex]) throw new RangeError('Invalid rotateIndex');
     // How many completions one letter's key may show; the clock IDs keep n_pred slots per letter either way.
     if (!Number.isInteger(wordsPerLetter) || wordsPerLetter < 1 || wordsPerLetter > keys.n_pred) throw new RangeError('Invalid wordsPerLetter');
-    // Commands, e.g. [{word: 'set', label: 'Settings'}]: when the letters typed so far can be the word, one
-    // more word clock offers the command. Choosing it with Enter types nothing and clears the letters; the
-    // host sees last_selection.command and acts on it.
-    if (!Array.isArray(commands) || commands.some(c => typeof c?.word !== 'string' || typeof c?.label !== 'string')) {
-        throw new TypeError('commands must be [{word, label}]');
+    // Commands: one more word clock that offers the command, either when the letters typed so far can be its
+    // word ({word: 'set', label: 'Settings'}), or after the host reports a rest with an 'idle' event, until the
+    // next press ({idle: true, label: 'Settings', name: 'settings'}). Choosing it with Enter types nothing and
+    // clears the letters; the host sees last_selection.command (the word, or the name) and acts on it.
+    if (!Array.isArray(commands) || commands.some(c => typeof c?.label !== 'string' ||
+        (typeof c?.word !== 'string' && c?.idle !== true))) {
+        throw new TypeError('commands must be [{word, label}] or [{idle: true, label, name}]');
     }
-    commands = commands.map(c => ({word: c.word.toLowerCase(), label: c.label}));
+    commands = commands.map(c => c.idle === true ? {idle: true, label: c.label, name: String(c.name ?? 'idle')}
+        : {word: c.word.toLowerCase(), label: c.label, name: c.word.toLowerCase()});
     let initialized = false, ready = false, responseGate = false, wordComplete = false;
     let letters = null, words = null, delay = null, matrix = [];
     let typed = '', history = [], observations = [], prefix = [], best = [];
     let wordsByLetter = {}, bestWords = [], literal = null, topWord = '', valid = [], undoHint = null, command = null;
+    let idleOffered = false;
     let scores = [], pressSeq = 0, phasedSeq = -1, lastSelection = null;
     let effects = [], layoutRevision = 0;
     const formattedObservations = () => observations.map(row => ({distrib: row.map((logProb, i) => ({text: alphabet[i], logProb}))}));
@@ -88,8 +92,9 @@ export function createOneClickEngine({rotateIndex = config.default_rotate_ind,
         bestWords.forEach((_, slot) => valid.push(CLOCK_IDS.best + slot));
         if (literal) valid.push(CLOCK_IDS.literal);
         valid.push(CLOCK_IDS.undo);
-        command = length > 0 ? commands.find(c => literal?.text === c.word ||
-            bestWords.some(w => w.text.toLowerCase() === c.word)) ?? null : null;
+        command = (length > 0 ? commands.find(c => c.word && (literal?.text === c.word ||
+            bestWords.some(w => w.text.toLowerCase() === c.word))) : null) ??
+            (idleOffered ? commands.find(c => c.idle) : null) ?? null;
         if (command) valid.push(CLOCK_IDS.command);
         undoHint = null;
         if (length > 0) undoHint = {text: 'to cursor', style: 'italic'};
@@ -178,6 +183,7 @@ export function createOneClickEngine({rotateIndex = config.default_rotate_ind,
             }
             case 'space':
                 if (!ready) break;
+                idleOffered = false;
                 pressSeq++;
                 observations.push(letters.phases.map(phase => delay.log_likelihood(
                     phase * letters.period / letters.num_divs_time + (event.time - letters.latest_time) - letters.period * config.frac_period)));
@@ -193,7 +199,7 @@ export function createOneClickEngine({rotateIndex = config.default_rotate_ind,
                 }
                 lastSelection = {id: winner, location};
                 if (winner === CLOCK_IDS.command) {
-                    lastSelection.command = command.word;
+                    lastSelection.command = command.name;
                 } else if (winner === CLOCK_IDS.undo) {
                     if (!observations.length && history.length) {typed = history.pop(); delay.rollback();}
                 } else {
@@ -201,6 +207,7 @@ export function createOneClickEngine({rotateIndex = config.default_rotate_ind,
                     if (!committed) break;
                     history.push(typed); typed += committed + ' '; delay.update(location);
                 }
+                idleOffered = false;
                 observations = []; requestWords(); break;
             }
             case 'speed-change':
@@ -210,6 +217,10 @@ export function createOneClickEngine({rotateIndex = config.default_rotate_ind,
                 if (ready) letters = createClocks(alphabet.length, config.period_li[rotateIndex], letters.latest_time);
                 break;
             case 'word-clock-reflow': if (ready) placeWords(); break;
+            // The host saw a rest: an idle command is offered until the next press.
+            case 'idle':
+                if (!ready || idleOffered || !commands.some(c => c.idle)) break;
+                idleOffered = true; placeWords(); break;
             default: throw new TypeError(`Unknown event: ${event.type}`);
         }
         return {snapshot: snapshot(), effects: copy(effects)};

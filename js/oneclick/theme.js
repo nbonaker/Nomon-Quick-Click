@@ -9,6 +9,8 @@ const classic = {
     letter_weight: '', word_weight: '',
     grid_bg: '#eeeeee', grid_bg_pause: '#bfeec2',
     cell: '#ffffff', cell_pause: '#ecfff0', cell_flash: '#bfeec2', cell_line: '#000000', cell_radius: 0,
+    // Outline widths in canvas pixels (high contrast only; null keeps the canvas default).
+    cell_line_width: null, box_line_width: null,
     face: '#ffffff',
     ring: {winner: '#00ff00', stale: '#bbbbbb', word: '#00aa44', letter: '#0056ff', plain: '#000000'},
     hand: {winner: '#00ff00', stale: '#bbbbbb', word: '#00aa44', letter: '#0056ff', plain: '#000000'},
@@ -26,6 +28,10 @@ const classic = {
     plot_axis: '#cccccc', plot_curve: '#0067ff', plot_curve_faded: '#9bb5e0',
     plot_mu: '#cc0000', plot_mu_faded: '#cc8888', plot_text: '#666666', histogram_bar: '#0067ff',
     chip: null, beside: false,
+    // High contrast's dot clocks: a solid track for word clocks, and every dot in the text colour.
+    dot_track_word: null, dot_plain: false,
+    // How big the moving dot or hand is (Settings' "Dot size"); 1 is the design's own size.
+    hand_scale: 1,
 };
 
 const bloom = {
@@ -89,18 +95,64 @@ const bluegreen = {
         hand: {letter: '#409CFF', plain: '#409CFF', word: '#30D158'}},
 };
 
+// High contrast, from Settings (the team's notes, 28 Oct: "options to adjust colors, contrast, dot size"):
+// outlined keys and boxes, solid text and rings, a darker dot track, thicker hands and noon lines, and
+// every dot in the text colour, with a solid green track for word clocks. Blue letters and green words stay.
+const contrast = {
+    bloom: {grid_bg: '#FFFFFF', cell_line: '#000000', cell_line_width: 4, box_bg: '#FFFFFF', box_line: '#000000',
+        box_line_width: 4, text_stale: '#6E6E73', text_secondary: '#3C3C43', chip: '#FFFFFF',
+        ring_div: 5, hand_div: 4.25, noon_div: 5, dot_track: '#8E8E93', dot_track_word: '#248A3D', dot_mark: '#C93400',
+        dot_plain: true, winner: '#248A3D', stale: '#8E8E93'},
+    'bloom-dark': {grid_bg: '#000000', cell: '#000000', face: '#000000', cell_line: '#FFFFFF', cell_line_width: 4,
+        box_bg: '#000000', box: '#000000', box_line: '#FFFFFF', box_line_width: 4, text_stale: '#AEAEB2',
+        text_secondary: '#EBEBF5', chip: '#000000', ring_div: 5, hand_div: 4.25, noon_div: 4.5, noon_glow: 0,
+        dot_track: '#8E8E93', dot_track_word: '#248A3D', dot_plain: true, winner: '#30D158', stale: '#8E8E93'},
+};
+
+// Settings' dot (or hand) sizes; medium is the design's own.
+export const hand_sizes = [{name: 'small', scale: 0.8}, {name: 'medium', scale: 1}, {name: 'large', scale: 1.2},
+    {name: 'largest', scale: 1.4}];
+
 const themes = {classic, bloom, 'bloom-dark': bloom_dark};
 const params = typeof location === 'undefined' ? new URLSearchParams() : new URLSearchParams(location.search);
 const base = themes[params.get('theme')] || classic;
-const roles = params.get('clocks') === 'mono' ? null : bluegreen[base.name];
+const mono = params.get('clocks') === 'mono';
+const roles = mono ? null : bluegreen[base.name];
 // ?clock=dot draws the Bloom themes' clocks as a dot travelling a track, with the letter inside.
 const dot = base !== classic && params.get('clock') === 'dot';
 // One word per key, its clock the same size as the letter's and under it (Nick's sketch, 28 Oct).
 // ?words=3 brings back the earlier three smaller word clocks per key.
 const one_word = base !== classic && params.get('words') !== '3';
-export const theme = roles || dot || one_word
-    ? {...base, ...(roles ? {ring: {...base.ring, ...roles.ring}, hand: {...base.hand, ...roles.hand}} : {}), dot, one_word}
-    : base;
+
+/**
+ * A Bloom theme's look: its colours with the blue and green roles, and high contrast on top when asked.
+ */
+function look(name, high) {
+    const own = themes[name], roles = mono ? null : bluegreen[name];
+    const ring = {...own.ring, ...roles?.ring}, hand = {...own.hand, ...roles?.hand};
+    if (!high) return {...own, ring, hand};
+    const {winner, stale, ...rest} = contrast[name];
+    // Solid rings in the hands' own colours.
+    return {...own, ...rest, ring: {letter: hand.letter, plain: hand.plain, word: hand.word, winner, stale},
+        hand: {...hand, winner, stale: rest.text_stale}};
+}
+
+// The Bloom choices made in Settings come back from the page URL: ?contrast=high and ?hand=<size name>.
+const high_contrast = params.get('contrast') === 'high';
+export const theme = base === classic ? base : {...look(base.name, high_contrast), dot, one_word, contrast: high_contrast,
+    hand_scale: (hand_sizes.find(size => size.name === params.get('hand')) || {scale: 1}).scale};
+
+/**
+ * Changes the Bloom colours in place, from Settings: 'bloom' (light) or 'bloom-dark', with or without high
+ * contrast. Every module holds this same theme object, so the next redraw shows the change.
+ */
+export function set_look(name, high) {
+    Object.assign(theme, look(name, high), {contrast: high});
+    const root = document.documentElement.classList;
+    root.remove('theme-bloom', 'theme-bloom-dark');
+    root.add('theme-' + name);
+    root.toggle('theme-contrast', high);
+}
 
 /**
  * Traces a rectangle with rounded corners (radius r) for the current path; a plain rectangle when r is 0.
@@ -207,6 +259,7 @@ function rebuild_top_bar() {
 export let theme_ready = Promise.resolve();
 if (typeof document !== 'undefined' && theme.name !== 'classic') {
     document.documentElement.classList.add('theme-' + theme.name);
+    document.documentElement.classList.toggle('theme-contrast', theme.contrast);
     // The message and Settings use the dyslexia-friendly font too when it's chosen.
     document.documentElement.classList.toggle('theme-dyslexic', params.get('font') === 'dyslexic');
     // The logo and name at the start of the top bar.

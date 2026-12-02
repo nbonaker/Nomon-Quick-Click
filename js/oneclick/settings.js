@@ -1,10 +1,10 @@
-// Settings without a carer (the team's notes, 28 Oct): type "set", then choose Settings in "Finish the
-// word" with Enter. Every option is a clock: Space picks the one whose hand is at its line, and the
+// Settings without a carer (the team's notes, 28 Oct; since 6 Nov a 10-second rest offers it instead of
+// typing "set"): choose Settings in "Finish the word" with Enter. Every option is a clock: Space picks the one whose hand is at its line, and the
 // change shows straight away. Enter picks Done, which keeps the changes; resting for 20 seconds goes
 // back to typing and undoes them. The option clocks always turn at speed 3, so a fast speed can't
 // strand anyone: only the sample clock turns at the speed chosen. Bloom themes only.
 import {Clock, setFont, getFont} from './widgets.js';
-import {theme, refresh_logo} from './theme.js';
+import {theme, refresh_logo, set_look as apply_look, hand_sizes} from './theme.js';
 import {period_li} from './engine/config.mjs';
 
 // "Always have settings clocks at a low speed (3?)".
@@ -30,6 +30,14 @@ const CARDS = [
         value: s => s.state.font === 'dyslexic' ? 'On' : 'Off'},
     {id: 'sound', title: 'Sound', options: [{label: '', act: s => s.set_sound(!s.state.sound)}],
         value: s => s.state.sound ? 'On' : 'Off'},
+    // "Options to adjust colors, contrast, dot size, etc., to adjust for individual user needs" (28 Oct).
+    {id: 'colours', title: 'Colours', options: [{label: '', act: s => s.set_look(s.state.colours === 'bloom' ? 'bloom-dark' : 'bloom', s.state.contrast)}],
+        value: s => 'Now: ' + (s.state.colours === 'bloom' ? 'light' : 'dark')},
+    {id: 'contrast', title: 'Contrast', options: [{label: '', act: s => s.set_look(s.state.colours, !s.state.contrast)}],
+        value: s => 'Now: ' + (s.state.contrast ? 'high' : 'normal')},
+    {id: 'hand', title: s => s.state.dots ? 'Dot size' : 'Hand size',
+        options: [{label: '−', act: s => s.step_hand(-1)}, {label: '+', act: s => s.step_hand(1)}],
+        value: s => 'Now: ' + hand_sizes.find(size => size.scale === s.state.hand).name},
 ];
 
 function make(tag, cls, text) {
@@ -83,10 +91,10 @@ export class Settings {
         this.cards = CARDS.map(def => {
             const card = make('div', 'ts-card' + (def.wide ? ' ts-wide' : ''));
             const surface = new Surface(make('canvas'));
-            const text = make('div', 'ts-text'), value = make('span');
-            text.append(make('b', '', def.title), value);
+            const text = make('div', 'ts-text'), title = make('b', '', typeof def.title === 'string' ? def.title : ''), value = make('span');
+            text.append(title, value);
             card.append(surface.canvas, text);
-            const entry = {def, card, surface, text, value, clocks: []};
+            const entry = {def, card, surface, text, title, value, clocks: []};
             for (const option of def.options) {
                 const clock = new Clock(surface, surface, 0, 0, 10, option.label);
                 clock.highlighted = true;
@@ -173,11 +181,16 @@ export class Settings {
         const kb = this.keyboard, box = document.getElementById('output_textbox');
         const px = parseFloat(getComputedStyle(box).fontSize) || 40;
         const text = TEXT_SIZES.reduce((a, b) => Math.abs(b - px) < Math.abs(a - px) ? b : a);
-        return {speed: kb.rotate_index, text, dots: !!theme.dot, font: getFont(), sound: !!kb.audio_checkbox?.checked};
+        return {speed: kb.rotate_index, text, dots: !!theme.dot, font: getFont(), sound: !!kb.audio_checkbox?.checked,
+            colours: theme.name, contrast: !!theme.contrast, hand: theme.hand_scale};
     }
 
     render_values() {
-        for (const entry of this.cards) entry.value.textContent = entry.def.value(this);
+        for (const entry of this.cards) {
+            // A title can follow the settings ("Dot size" for dots, "Hand size" for hands).
+            if (typeof entry.def.title === 'function') entry.title.textContent = entry.def.title(this);
+            entry.value.textContent = entry.def.value(this);
+        }
     }
 
     // Where option i's hand is, as a fraction of a turn from its line (0 = at the line).
@@ -258,15 +271,23 @@ export class Settings {
             this.set_dots(was.dots);
             this.set_font(was.font);
             this.set_sound(was.sound);
+            this.set_look(was.colours, was.contrast);
+            this.set_hand(was.hand);
         } else {
-            // Clocks and font stay as chosen if the page reloads.
+            // Clocks, font, colours, contrast and dot size stay as chosen if the page reloads.
             const url = new URL(location.href);
             if (theme.dot) url.searchParams.set('clock', 'dot'); else url.searchParams.delete('clock');
             if (getFont() === 'dyslexic') url.searchParams.set('font', 'dyslexic'); else url.searchParams.delete('font');
+            url.searchParams.set('theme', theme.name);
+            if (theme.contrast) url.searchParams.set('contrast', 'high'); else url.searchParams.delete('contrast');
+            const size = hand_sizes.find(size => size.scale === theme.hand_scale);
+            if (size.scale !== 1) url.searchParams.set('hand', size.name); else url.searchParams.delete('hand');
             history.replaceState(null, '', url);
         }
         this.panel.classList.remove('ts-open');
         this.leave.classList.remove('ts-open');
+        // The rest that offers Settings starts again from now.
+        this.keyboard.note_press();
     }
 
     set_speed(speed) {
@@ -316,5 +337,32 @@ export class Settings {
     set_sound(on) {
         this.state.sound = on;
         if (this.keyboard.audio_checkbox) this.keyboard.audio_checkbox.checked = on;
+    }
+
+    // Light or dark colours, and high contrast or not: the whole screen is drawn again in the new look.
+    set_look(colours, high) {
+        this.state.colours = colours;
+        this.state.contrast = high;
+        if (theme.name === colours && !!theme.contrast === high) return;
+        apply_look(colours, high);
+        this.redraw();
+    }
+
+    step_hand(step) {
+        const i = hand_sizes.findIndex(size => size.scale === this.state.hand);
+        this.set_hand(hand_sizes[Math.min(hand_sizes.length - 1, Math.max(0, i + step))].scale);
+    }
+
+    // The moving dot (or the hand) gets bigger or smaller everywhere, the option clocks too.
+    set_hand(scale) {
+        this.state.hand = scale;
+        if (theme.hand_scale === scale) return;
+        theme.hand_scale = scale;
+        this.redraw();
+    }
+
+    redraw() {
+        this.keyboard.displayWindowSize();
+        if (this.open) this.place();
     }
 }

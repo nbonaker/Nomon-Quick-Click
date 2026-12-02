@@ -234,6 +234,16 @@ html.theme-bloom-dark .ts-card.ts-hit { background: #1E4D2B; }
 .ts-done { position: relative; flex: 0 0 64px; }
 .ts-done .ts-text { flex-direction: row; align-items: baseline; gap: 10px; }
 .ts-rest { margin: 0; font-size: 15px; line-height: 1.4; color: var(--label2); }
+/* High contrast (Settings): solid secondary text and outlined cards. */
+html.theme-contrast.theme-bloom { --bg: #FFFFFF; --label2: #3C3C43; --track: #8E8E93; --line: #000000; }
+html.theme-contrast.theme-bloom-dark { --bg: #000000; --card: #000000; --label2: #EBEBF5; --track: #8E8E93; --line: #FFFFFF; }
+html.theme-contrast .output_text, html.theme-contrast #instructions-box, html.theme-contrast .ts-card,
+html.theme-contrast .ts-leave { box-shadow: inset 0 0 0 2px var(--line); }
+/* The letters not yet committed stay a clear grey, so they still look different from the message. */
+html.theme-contrast.theme-bloom .output_text span[style*="grey"] { color: #6E6E73 !important; }
+html.theme-contrast.theme-bloom-dark .output_text span[style*="grey"] { color: #AEAEB2 !important; }
+/* The sign that a press registered: the screen's edge, in the colour of the clocks that switch picks. */
+.press-sign { position: fixed; inset: 0; z-index: 60; pointer-events: none; opacity: 0; box-shadow: inset 0 0 0 10px var(--sign); }
 </style>
 
 <div id="instructions-overlay">

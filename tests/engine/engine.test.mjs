@@ -203,3 +203,22 @@ test('a command word offers its clock, and choosing it types nothing',()=>{
  assert.equal(createOneClickEngine().dispatch({type:'initialize',time:0}).snapshot.words,null);
  assert.throws(()=>createOneClickEngine({commands:[{word:'set'}]}),/commands/);
 });
+test('an idle command is offered after a rest, until the next press',()=>{
+ const engine=offsetEngine({commands:[{idle:true,label:'Settings',name:'settings'}]});
+ const latest=()=>engine.getSnapshot().words.latest_time;
+ assert.ok(!engine.getSnapshot().valid_word_indices.includes(CLOCK_IDS.command));
+ let s=engine.dispatch({type:'idle'}).snapshot;
+ assert.ok(s.valid_word_indices.includes(CLOCK_IDS.command));
+ assert.equal(s.words.clocks[CLOCK_IDS.command].label,'Settings');
+ const after=pressWithOffset(engine,CLOCK_IDS.command,0);
+ assert.equal(after.last_selection.command,'settings');
+ assert.equal(after.typed,'');
+ engine.dispatch({type:'prediction-response',time:latest(),data:{prefix:[{text:'hello',logprob:0}],best:[]}});
+ assert.ok(!engine.getSnapshot().valid_word_indices.includes(CLOCK_IDS.command));
+ engine.dispatch({type:'idle'});
+ assert.ok(engine.getSnapshot().valid_word_indices.includes(CLOCK_IDS.command));
+ engine.dispatch({type:'space',time:engine.getSnapshot().letters.latest_time+0.01});
+ engine.dispatch({type:'prediction-response',time:latest(),data:{prefix:[{text:'hello',logprob:0}],best:[]}});
+ assert.ok(!engine.getSnapshot().valid_word_indices.includes(CLOCK_IDS.command));
+ assert.throws(()=>createOneClickEngine({commands:[{label:'Settings'}]}),/commands/);
+});

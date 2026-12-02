@@ -18,6 +18,32 @@ import {makeCorsRequest} from "../cors_request.js";
 const words_loading_delay = 300;
 
 /**
+ * Resting this many seconds offers Settings in Finish the word (Bloom themes), chosen with Enter; the next
+ * press takes it away again. The way in the team picked on 6 Nov, instead of typing "set".
+ * @type {number}
+ */
+const settings_rest_s = 10;
+
+/**
+ * A sign across the whole screen that a press registered (the team's notes, 28 Oct: "something that would
+ * be visible across the whole screen (not specific to any letter)"): the screen's edge lights up in the
+ * colour of the clocks that switch picks, blue for Space and green for Enter, then fades. Bloom themes only.
+ */
+class PressSign {
+    constructor() {
+        this.el = document.createElement('div');
+        this.el.className = 'press-sign';
+        document.body.append(this.el);
+    }
+
+    show(is_enter) {
+        this.el.style.setProperty('--sign', is_enter ? theme.hand.word : theme.hand.letter);
+        this.animation?.cancel();
+        this.animation = this.el.animate([{opacity: 1}, {opacity: 0}], {duration: 450, easing: 'ease-out'});
+    }
+}
+
+/**
  * The main class that orchestrates the interactive aspects of the keyboard.
  * @param {number} user_id - The id of the current user. If no backend, then null.
  * @param {boolean} first_load - Whether it is the users first time. If no backend, then null.
@@ -42,6 +68,7 @@ export class Keyboard{
 
         window.addEventListener('keydown', function (e) {
            e.preventDefault();
+           if (this.press_sign && (e.key === " " || e.key === "Enter")) this.press_sign.show(e.key === "Enter");
            // While Settings is open, it takes the switch presses.
            if (this.settings && this.settings.open) {
               if (e.key === " ") this.settings.on_press();
@@ -85,10 +112,12 @@ export class Keyboard{
         this.fetched_words = false;
         this.now = now;
         this.transport = transport;
-        // In the Bloom themes, typing "set" offers Settings in Finish the word (the team's pick, 28 Oct).
+        // In the Bloom themes, a rest offers Settings in Finish the word (see settings_rest_s).
         this.engine = createOneClickEngine({rotateIndex: this.rotate_index,
             wordsPerLetter: theme.one_word ? 1 : kconfig.n_pred,
-            commands: theme.finish_card ? [{word: 'set', label: 'Settings'}] : []});
+            commands: theme.finish_card ? [{idle: true, label: 'Settings', name: 'settings'}] : []});
+        this.last_press_time = this.now();
+        this.idle_offered = false;
         this.engine_snapshot = this.engine.getSnapshot();
 
         this.start_tutorial = first_load;
@@ -101,6 +130,7 @@ export class Keyboard{
         this.word_clock_start_times = []; // Track when each word clock started
         this.init_ui();
         this.settings = theme.finish_card ? new Settings(this) : null;
+        this.press_sign = theme.finish_card ? new PressSign() : null;
         this.send_engine_event({type: "initialize", time: this.now()});
     }
 
@@ -139,7 +169,7 @@ export class Keyboard{
                 this.refresh_gaussian_plot();
             }
             const selection = snapshot.last_selection;
-            if (event.type === "enter" && selection?.command === "set" && this.settings &&
+            if (event.type === "enter" && selection?.command === "settings" && this.settings &&
                 JSON.stringify(selection) !== JSON.stringify(previous.last_selection)) {
                 this.textbox.draw_text(snapshot.typed);
                 this.settings.show();
@@ -393,6 +423,7 @@ export class Keyboard{
      * Triggers the inference process after a switch press event.
      */
     on_press(){
+        this.note_press();
         if (document.hasFocus()) {
             this.play_audio(false);
             if (!this.in_info_screen && !this.in_finished_screen && this.full_init) {
@@ -408,6 +439,7 @@ export class Keyboard{
     }
 
     on_enter(){
+        this.note_press();
         if (document.hasFocus()) {
             this.play_audio(true);
             if (!this.in_info_screen && !this.in_finished_screen && this.full_init) {
@@ -878,7 +910,20 @@ export class Keyboard{
         if (this.full_init) {
             this.send_engine_event({type: "frame", group: "letters", time: this.now()});
             this.send_engine_event({type: "frame", group: "words", time: this.now()});
+            if (this.settings && !this.settings.open && !this.in_info_screen && !this.idle_offered &&
+                this.now() - this.last_press_time >= settings_rest_s) {
+                this.idle_offered = true;
+                this.send_engine_event({type: "idle"});
+            }
         }
+    }
+
+    /**
+     * A press (or leaving Settings) restarts the rest that offers Settings.
+     */
+    note_press(){
+        this.last_press_time = this.now();
+        this.idle_offered = false;
     }
 
     /**

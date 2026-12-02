@@ -15,7 +15,7 @@ function log_add_exp(a_1, a_2){
 }
 
 /**
- * Class to interact with the remote Language Model server. Builds and maintains a forward-looking cache of all word predictions and character probabilities that are possible after one future selection.
+ * Class to interact with the remote Language Model server.  Builds and maintains a forward-looking cache of all word predictions and character probabilities that are possible after one future selection.
  * Formats the word predictions and character probabilities so that they are usable in Nomon's inference module.
  * @param {Keyboard} parent - The instance of the main Keyboard class.
  * @property {string} word_predict_base_url - The api address for querying word predictions for a given left context and prefix.
@@ -43,12 +43,13 @@ export class LanguageModel{
 
     constructor(parent) {
         this.parent = parent;
-        this.word_predict_base_url = "https://nomontomcat.csail.mit.edu/LM/word/predict?";
-        this.word_predict_char_future_url = "https://nomontomcat.csail.mit.edu/LM/word/predict/future?";
-        this.word_predict_word_future_url = "https://nomontomcat.csail.mit.edu/LM/word/predict/next/future?";
-        this.char_predict_base_url = "https://nomontomcat.csail.mit.edu/LM/character/predict?";
-        this.char_predict_char_future_url = "https://nomontomcat.csail.mit.edu/LM/character/predict/future?";
-        this.char_predict_word_future_url = "https://nomontomcat.csail.mit.edu/LM/character/predict/next/future?";
+        this.base_url = "https://api.imagineville.org";
+        this.word_predict_base_url = this.base_url + "/word/predict?";
+        this.word_predict_char_future_url = this.base_url + "/word/predict/future?";
+        this.word_predict_word_future_url = this.base_url + "/word/predict/next/future?";
+        this.char_predict_base_url = this.base_url + "/character/predict?";
+        this.char_predict_char_future_url = this.base_url + "/character/predict/future?";
+        this.char_predict_word_future_url = this.base_url + "/character/predict/next/future?";
 
         this.word_predictions = [];
         this.word_prediction_probs = [];

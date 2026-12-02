@@ -266,6 +266,7 @@ export class KeyGrid {
         rounded_rect(ctx, x_start, y_start, width, height, theme.cell_radius * Math.min(width, height));
         ctx.fill();
         if (theme.cell_line) {
+            if (theme.cell_line_width) ctx.lineWidth = theme.cell_line_width;
             ctx.strokeStyle = theme.cell_line;
             ctx.stroke();
         }
@@ -905,13 +906,16 @@ export class Clock{
         var u = this.radius / 42, w = this.is_word_clock, thick = w && !theme.one_word;
         ctx.beginPath();
         ctx.arc(this.x_pos, this.y_pos, this.radius, 0, 2 * Math.PI);
-        ctx.strokeStyle = w || this.winner || this.stale ? this.state_colour(theme.ring) : theme.dot_track;
+        ctx.strokeStyle = w && this.highlighted && !this.winner && !this.stale && theme.dot_track_word ? theme.dot_track_word
+            : w || this.winner || this.stale ? this.state_colour(theme.ring) : theme.dot_track;
         ctx.lineWidth = (thick ? 12 : 7) * u;
         ctx.stroke();
         // A little bigger than the moving dot, so its edge still shows as that passes over it, like an
-        // eclipse (the team, 28 Oct).
+        // eclipse (the team, 28 Oct); a bigger dot in Settings keeps a thinner edge, so it stays clear of
+        // the clock above.
         ctx.beginPath();
-        ctx.arc(this.x_pos, this.y_pos - this.radius, (thick ? 16 : 12.5) * u, 0, 2 * Math.PI);
+        ctx.arc(this.x_pos, this.y_pos - this.radius, Math.max(thick ? 16 : 12.5, (thick ? 13 : 8.5) * theme.hand_scale + 3) * u,
+            0, 2 * Math.PI);
         ctx.fillStyle = theme.dot_mark;
         ctx.fill();
     }
@@ -922,27 +926,30 @@ export class Clock{
      */
     draw_dot(clear) {
         var ctx = this.hand_canvas.ctx, R = this.radius, u = R / 42, w = this.is_word_clock, x = this.x_pos, y = this.y_pos;
-        var thick = w && !theme.one_word;
+        var thick = w && !theme.one_word, k = theme.hand_scale, dot_r = (thick ? 13 : 8.5) * u * k;
+        // The cleared circle reaches past the biggest dot Settings offers.
+        var reach = Math.max(R * 1.36, R + dot_r + 2 * u);
         if (clear) {
             ctx.save();
             ctx.beginPath();
-            ctx.arc(x, y, R * 1.36, 0, 2 * Math.PI);
+            ctx.arc(x, y, reach, 0, 2 * Math.PI);
             ctx.clip();
-            ctx.clearRect(x - R * 1.4, y - R * 1.4, R * 2.8, R * 2.8);
+            ctx.clearRect(x - reach, y - reach, reach * 2, reach * 2);
             ctx.restore();
         }
-        var colour = w ? this.state_colour(theme.hand) : this.winner ? theme.hand.winner : this.stale ? theme.hand.stale : theme.text;
+        var colour = this.winner ? theme.hand.winner : this.stale ? theme.hand.stale
+            : w && !theme.dot_plain ? this.state_colour(theme.hand) : theme.text;
         ctx.save();
         ctx.beginPath();
         ctx.arc(x, y, R, this.angle - 0.96, this.angle);
         ctx.strokeStyle = colour;
         ctx.globalAlpha = 0.25;
-        ctx.lineWidth = (thick ? 12 : 7) * u;
+        ctx.lineWidth = (thick ? 12 : 7) * u * k;
         ctx.lineCap = "round";
         ctx.stroke();
         ctx.globalAlpha = 1;
         ctx.beginPath();
-        ctx.arc(x + Math.cos(this.angle) * R, y + Math.sin(this.angle) * R, (thick ? 13 : 8.5) * u, 0, 2 * Math.PI);
+        ctx.arc(x + Math.cos(this.angle) * R, y + Math.sin(this.angle) * R, dot_r, 0, 2 * Math.PI);
         ctx.fillStyle = colour;
         ctx.fill();
         ctx.restore();
@@ -994,7 +1001,7 @@ export class Clock{
                 this.y_pos - Math.sin(this.angle - angle_correction) * this.radius * 0.1);
 
             this.hand_canvas.ctx.strokeStyle = this.state_colour(theme.hand);
-            this.hand_canvas.ctx.lineWidth = this.line_width(theme.hand_div);
+            this.hand_canvas.ctx.lineWidth = this.line_width(theme.hand_div) * theme.hand_scale;
             this.hand_canvas.ctx.stroke();
 
             // The classic noon line goes over the hand; the Bloom themes draw it on the face instead.
@@ -1251,9 +1258,29 @@ function draw_card(ctx, x, y, width, height) {
     rounded_rect(ctx, x, y, width, height, theme.box_radius * Math.min(width, height));
     ctx.fill();
     if (theme.box_line) {
+        if (theme.box_line_width) ctx.lineWidth = theme.box_line_width;
         ctx.strokeStyle = theme.box_line;
         ctx.stroke();
     }
+}
+
+/**
+ * High contrast: the Finish the word card's outline. Its two parts are drawn at different times, so each
+ * draws the outline along its own rows (y0 to y1).
+ */
+function outline_card(ctx, c, y0, y1) {
+    if (!theme.box_line) return;
+    var width = theme.box_line_width || 1;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(c.x - width, y0, c.width + 2 * width, y1 - y0);
+    ctx.clip();
+    ctx.beginPath();
+    rounded_rect(ctx, c.x, c.y, c.width, c.height, theme.box_radius * Math.min(c.width, c.height));
+    ctx.lineWidth = width;
+    ctx.strokeStyle = theme.box_line;
+    ctx.stroke();
+    ctx.restore();
 }
 
 /**
@@ -1382,6 +1409,7 @@ export class EowGrid{
             ctx.strokeStyle = theme.plot_axis;
             ctx.lineWidth = Math.max(1, this.output_canvas.screen_height * 0.004);
             ctx.stroke();
+            outline_card(ctx, c, top - 1, bottom + (theme.box_line_width || 1));
             return;
         }
         ctx.clearRect(this.box_x_offset, this.box_y_offset, this.box_width, this.box_height);
@@ -1586,6 +1614,7 @@ export class WordGrid{
             if (ctx.roundRect) ctx.roundRect(c.x, c.y, c.width, bottom - c.y, [r, r, 0, 0]);
             else ctx.rect(c.x, c.y, c.width, bottom - c.y);
             ctx.fill();
+            outline_card(ctx, c, c.y - (theme.box_line_width || 1), bottom);
             var size = c.font * 0.6, family = getFontFamily(), mid = c.y + c.header * 0.55;
             // The Enter tip covers every green clock, not just this card's (the team, 28 Oct).
             var title = "FINISH THE WORD", label = "\u23CE Use Enter to select green clocks";

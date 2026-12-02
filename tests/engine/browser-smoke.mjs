@@ -23,13 +23,14 @@ try{
  const errors=[],requests=[];
  page.on('pageerror',error=>errors.push(error.message));
  await page.route('https://code.jquery.com/**',route=>route.fulfill({body:'',contentType:'text/javascript'}));
- await page.route('https://nomontomcat.csail.mit.edu/**',route=>route.fulfill({json:{results:[...'abcdefghijklmnopqrstuvwxyz',"'"].map(token=>({token,logProb:Math.log(1/27)}))}}));
  await page.route('https://api.imagineville.org/**',route=>{
   const input=route.request().postDataJSON();requests.push(input);
   const n=input.distribs.length;
   return route.fulfill({json:{prefix:[{text:'cats',logprob:-0.1},{text:'dog',logprob:-0.2},{text:'apple',logprob:-0.3}],
    best:n?[{text:'a'.repeat(n),logprob:-0.1}]:[]}});
  });
+ // Letters come from Keith's server too, in its own format ("text", "<sp>"). Registered last, so it's matched first.
+ await page.route('https://api.imagineville.org/character/**',route=>route.fulfill({json:{results:[...'abcdefghijklmnopqrstuvwxyz',"'",'<sp>'].map(text=>({text,logProb:Math.log(1/27)}))}}));
  const origin=`http://127.0.0.1:${server.address().port}`;
  await page.goto(`${origin}/html/oneclick.html`);
  console.log('Page loaded');

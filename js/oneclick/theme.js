@@ -1,7 +1,7 @@
-// Visual themes, chosen with ?theme= in the page URL. "classic" is the default and keeps the
-// original look exactly; "bloom" and "bloom-dark" are the proposed Bloom · Beside design
-// (Apple-style light and dark colours, a soft clock ring, bigger clocks with the letter beside
-// them, and words on chips). Only colours, shapes and positions change, never timing.
+// Visual themes, chosen with ?theme= in the page URL. "bloom", the updated design with dot clocks, is
+// the default since 4 Dec; ?theme=classic keeps the original look exactly. "bloom" and "bloom-dark"
+// are the Bloom · Beside design (Apple-style light and dark colours, a soft clock ring, bigger clocks
+// with the letter beside them, and words on chips). Only colours, shapes and positions change, never timing.
 
 const classic = {
     name: 'classic',
@@ -115,11 +115,12 @@ export const hand_sizes = [{name: 'small', scale: 0.8}, {name: 'medium', scale: 
 
 const themes = {classic, bloom, 'bloom-dark': bloom_dark};
 const params = typeof location === 'undefined' ? new URLSearchParams() : new URLSearchParams(location.search);
-const base = themes[params.get('theme')] || classic;
+const base = themes[params.get('theme')] || bloom;
 const mono = params.get('clocks') === 'mono';
 const roles = mono ? null : bluegreen[base.name];
-// ?clock=dot draws the Bloom themes' clocks as a dot travelling a track, with the letter inside.
-const dot = base !== classic && params.get('clock') === 'dot';
+// The Bloom themes draw each clock as a dot travelling a track, with the letter inside; ?clock=hands
+// draws hand clocks instead.
+const dot = base !== classic && !['hand', 'hands'].includes(params.get('clock'));
 // One word per key, its clock the same size as the letter's and under it (Nick's sketch, 28 Oct).
 // ?words=3 brings back the earlier three smaller word clocks per key.
 const one_word = base !== classic && params.get('words') !== '3';

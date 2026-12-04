@@ -276,7 +276,7 @@ export class Settings {
         } else {
             // Clocks, font, colours, contrast and dot size stay as chosen if the page reloads.
             const url = new URL(location.href);
-            if (theme.dot) url.searchParams.set('clock', 'dot'); else url.searchParams.delete('clock');
+            url.searchParams.set('clock', theme.dot ? 'dot' : 'hands');
             if (getFont() === 'dyslexic') url.searchParams.set('font', 'dyslexic'); else url.searchParams.delete('font');
             url.searchParams.set('theme', theme.name);
             if (theme.contrast) url.searchParams.set('contrast', 'high'); else url.searchParams.delete('contrast');

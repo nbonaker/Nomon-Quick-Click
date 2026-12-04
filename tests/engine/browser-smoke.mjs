@@ -87,7 +87,7 @@ async function checkKeyboard(browser, mode) {
  await page.goto(`${origin}/html/oneclick.html?theme=classic${query}`);
  console.log('Page loaded');
  await page.evaluate(async()=>{
-  const module=await import('/js/oneclick/browser.mjs');
+  const module=await import(document.getElementById('quickclick-module').src);
   window.testKeyboard=module.keyboard;clearInterval(module.animationTimer);
   module.keyboard.audio_checkbox.checked=false;
  });

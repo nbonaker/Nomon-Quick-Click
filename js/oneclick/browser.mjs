@@ -1,4 +1,5 @@
-import {Keyboard} from './keyboard.js';
+// Module imports have independent cache keys, even when the entry URL is versioned.
+import {Keyboard} from './keyboard.js?v=42bdfa1';
 import {setFont} from './widgets.js';
 import {theme, theme_ready} from './theme.js';
 import {ideal_wait_s} from './engine/config.mjs';

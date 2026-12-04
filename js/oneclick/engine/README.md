@@ -57,7 +57,7 @@ Effects are data, not automatically executed operations:
  config: 'nomon'}
 ```
 
-`prediction-transport.mjs` maps these effects to the existing endpoints. It delivers response events back to `Keyboard`, which supplies timestamps and dispatches them. URLs and HTTP stay outside the engine. Predictors provide likelihoods with the existing field names: `logProb` for characters/observations and `logprob` for word candidates.
+`prediction-transport.mjs` maps these effects to TextSlinger WebSocket requests or the selected legacy HTTP endpoints. It delivers response events back to `Keyboard`, which supplies timestamps and dispatches them. URLs and HTTP stay outside the engine. Predictors provide likelihoods with the existing field names: `logProb` for characters/observations and `logprob` for word candidates.
 
 ## Snapshot contract
 

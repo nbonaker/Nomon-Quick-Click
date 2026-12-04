@@ -1,0 +1,148 @@
+import {PredictionClient} from './vendor/textslinger/client.mjs';
+import {key_chars as alphabet} from './engine/keyboard-config.mjs';
+
+const DEFAULT_SERVER = 'https://textslinger.imagineville.org:8443';
+
+function logValue(value) {
+    if (value === '-inf') return -Infinity;
+    if (!Number.isFinite(value)) throw new Error('Invalid TextSlinger probability');
+    return value;
+}
+
+function matrixResponses(effects, data) {
+    const rows = new Map(data.futures.map(row => [row.tag, row.characters.predictions]));
+    return effects.map(({index, left}) => {
+        const predictions = rows.get(left);
+        if (!predictions?.length) throw new Error('Missing TextSlinger transition row');
+        const results = predictions.map(({character, probability}) => ({
+            token: character,
+            logProb: logValue(probability.log_lower_bound ?? probability.log_retained_joint_mass),
+        }));
+        return {type: 'character-response', index, data: {results}};
+    });
+}
+
+function wordResponse(data, clicks) {
+    const prefix = [], best = [];
+    for (const {word, probability} of data.words.predictions) {
+        const logprob = logValue(probability.log_retained_joint_mass);
+        if (!Number.isFinite(logprob)) continue;
+        if (word.length > clicks) prefix.push({text: word, logprob});
+        else if (clicks > 0 && word.length === clicks) best.push({text: word, logprob});
+    }
+    return [{type: 'prediction-response', data: {prefix, best}}];
+}
+
+function wordRequest(effect) {
+    return {
+        operation: 'words', lane: 'noisy-current', left_context: effect.left,
+        nbest: 200, word_spelling_characters: alphabet, word_ending_characters: [' '],
+        input_channel: {complete_prior: 0.5, channel_insertion_probability: 0,
+            channel_deletion_probability: 0, uniform_mixture_probability: 0},
+        input_events: effect.distribs.map(({distrib}) => ({
+            // The protocol requires a background density even when insertion probability is zero.
+            channel_insertion_log_density: 0,
+            alternatives: distrib.map(({text, logProb}) => ({
+                character: text, log_likelihood: logProb === -Infinity ? '-inf' : logProb,
+            })),
+        })),
+    };
+}
+
+// Keep the latest full snapshot in each lane until its reply is accepted. A new
+// connection replays outstanding work, including initialization if it was interrupted.
+export function createTextSlingerTransport({model = 'subword', server = DEFAULT_SERVER,
+    onStatus = () => {}} = {}) {
+    const sessionId = Array.from(crypto.getRandomValues(new Uint32Array(4)), n => n.toString(16).padStart(8, '0')).join('');
+    const pending = new Map();
+    const errors = new Map();
+    let client = null, connected = false, retryTimer = null, retryDelay = 1000;
+    let revision = 0, serial = 0;
+
+    function retryConnection(connection, message = 'Prediction server disconnected. Reconnecting…') {
+        if (connection !== client) return;
+        connected = false;
+        client = null;
+        connection.close();
+        onStatus(message);
+        retryTimer = setTimeout(() => {
+            retryTimer = null;
+            connect();
+        }, retryDelay);
+        retryDelay = Math.min(15000, retryDelay * 2);
+    }
+
+    async function send(connection, job) {
+        const {lane} = job.payload;
+        let response;
+        try {
+            ({response} = await connection.predict({...job.payload, request_id: String(++serial)}));
+        } catch {
+            retryConnection(connection);
+            return;
+        }
+        if (connection !== client || pending.get(lane) !== job) return;
+        let events;
+        try {
+            if (response.status !== 'ok') {
+                const reason = typeof response.error === 'string' ? response.error : response.status;
+                throw new Error(reason);
+            }
+            events = job.events(response.data);
+        } catch (error) {
+            errors.set(lane, 'Prediction failed (' + model + '): ' + error.message);
+            // Retry temporary server failures after backoff. A newer click supersedes this job.
+            if (['timeout', 'overloaded', 'unavailable'].includes(response.status)) {
+                retryConnection(connection, errors.get(lane) + '. Retrying…');
+                return;
+            }
+            pending.delete(lane);
+            onStatus(errors.get(lane));
+            return;
+        }
+        pending.delete(lane);
+        errors.delete(lane);
+        retryDelay = 1000;
+        onStatus(errors.values().next().value || '');
+        for (const event of events) job.respond(event);
+    }
+
+    async function connect() {
+        const connection = new PredictionClient(server, 'websocket');
+        client = connection;
+        try {
+            await connection.open();
+        } catch {
+            retryConnection(connection);
+            return;
+        }
+        connected = true;
+        connection.socket.addEventListener('close', () => retryConnection(connection));
+        onStatus(errors.values().next().value || '');
+        for (const job of pending.values()) send(connection, job);
+    }
+
+    function queue(payload, events, respond) {
+        const job = {payload: {...payload, session_id: sessionId, revision, model}, events, respond};
+        pending.set(payload.lane, job);
+        if (connected) send(client, job);
+    }
+
+    return (effects, respond) => {
+        if (!effects.length) return;
+        revision++;
+        const rows = effects.filter(effect => effect.type === 'predict-characters');
+        if (rows.length) {
+            queue({operation: 'lookahead', lane: 'transition-matrix', replaceable: false,
+                future_operation: 'characters', output_characters: alphabet,
+                future_contexts: rows.map(({left}) => ({tag: left, left_context: left})),
+            }, data => matrixResponses(rows, data), respond);
+        }
+        for (const effect of effects) {
+            if (effect.type === 'predict-words') {
+                queue(wordRequest(effect), data => wordResponse(data, effect.distribs.length), respond);
+            }
+        }
+        if (!client && retryTimer === null) connect();
+    };
+}

@@ -1,4 +1,4 @@
-// Real page, real Keyboard, fixed HTTP prediction responses. No live LM required.
+// Real page, real Keyboard, fixed WebSocket and legacy HTTP prediction responses. No live LM required.
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import http from 'node:http';
@@ -15,12 +15,63 @@ const server=http.createServer(async(req,res)=>{
  }catch{res.writeHead(404);res.end();}
 });
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
-let browser;
-try{
- browser=await chromium.launch({headless:true,...(process.env.QUICKCLICK_BROWSER_CHANNEL?{channel:process.env.QUICKCLICK_BROWSER_CHANNEL}:{})});
+const alphabet = Array.from("abcdefghijklmnopqrstuvwxyz'");
+const wsURL = 'wss://textslinger.imagineville.org:8443/api/v1/ws';
+
+async function mockTextSlinger(page, model, requests) {
+ const state = {connections: 0, matrixRequests: 0, holdNext: false, release: null, disconnectNext: false};
+ await page.routeWebSocket(wsURL, socket => {
+  state.connections++;
+  socket.send(JSON.stringify({version: 1, type: 'ready'}));
+  socket.onMessage(raw => {
+   const request = JSON.parse(raw);
+   assert.equal(request.model, model);
+   function reply(data) {
+    socket.send(JSON.stringify({request_id: request.request_id, revision: request.revision, status: 'ok', data}));
+   }
+   if (request.operation === 'lookahead') {
+    state.matrixRequests++;
+    assert.equal(request.future_operation, 'characters');
+    assert.deepEqual(request.output_characters, alphabet);
+    assert.deepEqual(request.future_contexts.map(row => row.left_context), alphabet);
+    const futures = request.future_contexts.map(({tag}) => ({tag, characters: {
+     predictions: alphabet.map(character => ({character, probability: {
+      log_retained_joint_mass: tag === character ? -0.5 : '-inf',
+     }})),
+    }}));
+    reply({futures: futures.reverse()});
+    return;
+   }
+   requests.push(request);
+   assert.equal(request.operation, 'words');
+   assert.equal(request.nbest, 200);
+   assert.deepEqual(request.input_channel, {complete_prior: 0.5, channel_insertion_probability: 0,
+    channel_deletion_probability: 0, uniform_mixture_probability: 0});
+   assert.deepEqual(request.word_spelling_characters, alphabet);
+   if (state.disconnectNext) {
+    state.disconnectNext = false;
+    socket.close({code: 1001, reason: 'Reconnect test'});
+    return;
+   }
+   const clicks = request.input_events.length;
+   const words = ['cats', 'dog', 'apple', 'a'.repeat(clicks)].filter(Boolean);
+   const sendWords = () => reply({words: {predictions: words.map((word, i) =>
+    ({word, probability: {log_retained_joint_mass: -i - 0.1}}))}});
+   if (state.holdNext) {
+    state.holdNext = false;
+    state.release = sendWords;
+   } else sendWords();
+  });
+ });
+ return state;
+}
+
+async function checkKeyboard(browser, mode) {
  const page=await browser.newPage({viewport:{width:1400,height:1000}});
  page.setDefaultTimeout(10000);
  const errors=[],requests=[];
+ const legacy = mode === 'legacy';
+ const socket = await mockTextSlinger(page, mode, requests);
  page.on('pageerror',error=>errors.push(error.message));
  await page.route('https://code.jquery.com/**',route=>route.fulfill({body:'',contentType:'text/javascript'}));
  await page.route('https://api.imagineville.org/**',route=>{
@@ -32,7 +83,8 @@ try{
  // Letters come from Keith's server too, in its own format ("text", "<sp>"). Registered last, so it's matched first.
  await page.route('https://api.imagineville.org/character/**',route=>route.fulfill({json:{results:[...'abcdefghijklmnopqrstuvwxyz',"'",'<sp>'].map(text=>({text,logProb:Math.log(1/27)}))}}));
  const origin=`http://127.0.0.1:${server.address().port}`;
- await page.goto(`${origin}/html/oneclick.html?theme=classic`);
+ const query = {subword: '', ngram: '&model=ngram', legacy: '&api=legacy'}[mode];
+ await page.goto(`${origin}/html/oneclick.html?theme=classic${query}`);
  console.log('Page loaded');
  await page.evaluate(async()=>{
   const module=await import('/js/oneclick/browser.mjs');
@@ -48,7 +100,20 @@ try{
  const one=await page.evaluate(()=>testKeyboard.engine_snapshot);
  assert.equal(one.formatted_observations[0].distrib.length,27);
  assert.ok(one.valid_word_indices.includes(81));assert.ok(one.valid_word_indices.includes(84));
- assert.equal(requests.at(-1).distribs.length,1);
+ if (legacy) {
+  assert.equal(socket.connections, 0);
+  assert.equal(requests.at(-1).distribs.length, 1);
+ } else {
+  assert.equal(requests.length, 2); // Startup and one click
+  assert.equal(socket.connections, 1);
+  assert.equal(socket.matrixRequests, 1);
+  assert.ok(one.transition_matrix[1][1] > one.transition_matrix[1][0]);
+  assert.deepEqual(requests[1].input_events[0].alternatives,
+   one.formatted_observations[0].distrib.map(({text,logProb}) => ({character:text,log_likelihood:logProb})));
+  assert.equal(requests[1].left_context, '');
+  assert.deepEqual(one.best_words.map(w=>w.text), ['a']);
+  assert.equal(one.words_by_letter.a[0].text, 'cats');
+ }
  async function aimAt(id){
   await page.evaluate(id=>{
    const s=testKeyboard.engine_snapshot;
@@ -67,6 +132,10 @@ try{
  await page.waitForFunction(()=>testKeyboard.engine_snapshot.typed==='a ' && testKeyboard.engine_snapshot.word_response_complete);
  assert.equal(await page.evaluate(()=>testKeyboard.engine_snapshot.delay_model.n_samples),1);
  assert.match(await page.locator('#output_textbox').innerText(),/a/);
+ if (!legacy) {
+  assert.equal(requests.at(-1).left_context, 'a ');
+  assert.deepEqual(requests.at(-1).input_events, []);
+ }
  await aimAt(85);await page.keyboard.press('Enter');
  await page.waitForFunction(()=>testKeyboard.engine_snapshot.typed==='' && testKeyboard.engine_snapshot.word_response_complete);
  assert.equal(await page.evaluate(()=>testKeyboard.engine_snapshot.delay_model.n_samples),0);
@@ -94,8 +163,35 @@ try{
  assert.deepEqual(rendered.phases,rendered.expected);
  for(const clock of rendered.clocks){assert.equal(clock.angle,clock.expected);assert.ok(!clock.filler);}
  if(process.env.QUICKCLICK_SCREENSHOT)await page.screenshot({path:process.env.QUICKCLICK_SCREENSHOT});
+ if (!legacy) {
+  // Reverse two replies, then close the connection with an outstanding third click.
+  socket.holdNext = true;
+  await page.keyboard.press('Space');
+  await page.keyboard.press('Space');
+  await page.waitForFunction(()=>testKeyboard.engine_snapshot.best_words[0]?.text === 'aa');
+  socket.release();
+  await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+  assert.equal(await page.evaluate(()=>testKeyboard.engine_snapshot.best_words[0].text), 'aa');
+  socket.disconnectNext = true;
+  await page.keyboard.press('Space');
+  await page.waitForFunction(()=>testKeyboard.engine_snapshot.best_words.some(word=>word.text==='aaa'));
+  assert.equal(socket.connections, 2);
+  assert.equal(socket.matrixRequests, 1);
+  const [interrupted, replay] = requests.slice(-2);
+  assert.equal(interrupted.session_id, replay.session_id);
+  assert.equal(interrupted.revision, replay.revision);
+  assert.notEqual(interrupted.request_id, replay.request_id);
+  assert.deepEqual(interrupted.input_events, replay.input_events);
+ }
  assert.deepEqual(errors,[]);
- console.log(`Browser smoke passed: ${requests.length} prediction requests; Space, BEST commit, both Undo modes, speed, resize and rendered clock angles.`);
+ await page.close();
+ console.log(`Browser smoke passed (${mode}): ${requests.length} prediction requests; Space, BEST commit, both Undo modes, speed, resize and rendered clock angles.`);
+}
+
+let browser;
+try {
+ browser=await chromium.launch({headless:true,...(process.env.QUICKCLICK_BROWSER_CHANNEL?{channel:process.env.QUICKCLICK_BROWSER_CHANNEL}:{})});
+ for (const mode of ['subword', 'ngram', 'legacy']) await checkKeyboard(browser, mode);
 }finally{
  if(browser)await browser.close();await new Promise(resolve=>server.close(resolve));
 }

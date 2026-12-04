@@ -1,6 +1,7 @@
 // Browser-only transport. Response interpretation and placement belong to the engine.
+import {createTextSlingerTransport} from './textslinger-transport.mjs';
 import {makeCorsRequest, makeCorsPostRequest} from '../cors_request.js';
-// Letters and words both come from Keith's server, as MIT's (nomontomcat) has been down since early November.
+// Legacy HTTP API used by ?api=legacy.
 const LM_SERVER = 'https://api.imagineville.org';
 // Each word request supersedes the ones before it: a slow reply to an earlier press is
 // dropped, so it can't replace the words for what has been typed since.
@@ -14,7 +15,7 @@ function asTokens(data) {
     return {...data, results};
 }
 
-export function executePredictionEffects(effects, respond) {
+function executeLegacyEffects(effects, respond) {
     for (const effect of effects) {
         if (effect.type === 'predict-characters') {
             const url = LM_SERVER + '/character/predict?' + new URLSearchParams({left: effect.left});
@@ -29,4 +30,9 @@ export function executePredictionEffects(effects, respond) {
                 });
         }
     }
+}
+
+export function createPredictionTransport(params, onStatus) {
+    if (params.get('api') === 'legacy') return executeLegacyEffects;
+    return createTextSlingerTransport({model: params.get('model') || undefined, onStatus});
 }

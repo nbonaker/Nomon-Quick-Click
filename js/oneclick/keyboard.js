@@ -5,7 +5,7 @@ import * as config from './config.js';
 import {createOneClickEngine, CLOCK_IDS} from './engine/index.mjs';
 import {theme} from './theme.js';
 import {Settings} from './settings.js';
-import {executePredictionEffects} from './prediction-transport.mjs';
+import {createPredictionTransport} from './prediction-transport.mjs';
 
 import {makeCorsRequest} from "../cors_request.js";
 
@@ -50,7 +50,7 @@ class PressSign {
  * @param {Array|null} prev_data - Prior calibration and preferences data for the user. If no backend, then null.
  */
 export class Keyboard{
-    constructor(user_id, first_load, prev_data, {transport = executePredictionEffects, now = () => Date.now() / 1000} = {}){
+    constructor(user_id, first_load, prev_data, {transport, now = () => Date.now() / 1000} = {}){
         console.log(prev_data);
         this.user_id = user_id;
         this.prev_data = prev_data;
@@ -111,7 +111,11 @@ export class Keyboard{
         this.full_init=false;
         this.fetched_words = false;
         this.now = now;
-        this.transport = transport;
+        this.transport = transport ?? createPredictionTransport(new URLSearchParams(location.search), message => {
+            const status = document.getElementById('prediction-status');
+            status.textContent = message;
+            status.hidden = !message;
+        });
         // In the Bloom themes, a rest offers Settings in Finish the word (see settings_rest_s).
         this.engine = createOneClickEngine({rotateIndex: this.rotate_index,
             wordsPerLetter: theme.one_word ? 1 : kconfig.n_pred,

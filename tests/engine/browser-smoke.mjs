@@ -32,7 +32,7 @@ try{
  // Letters come from Keith's server too, in its own format ("text", "<sp>"). Registered last, so it's matched first.
  await page.route('https://api.imagineville.org/character/**',route=>route.fulfill({json:{results:[...'abcdefghijklmnopqrstuvwxyz',"'",'<sp>'].map(text=>({text,logProb:Math.log(1/27)}))}}));
  const origin=`http://127.0.0.1:${server.address().port}`;
- await page.goto(`${origin}/html/oneclick.html`);
+ await page.goto(`${origin}/html/oneclick.html?theme=classic`);
  console.log('Page loaded');
  await page.evaluate(async()=>{
   const module=await import('/js/oneclick/browser.mjs');

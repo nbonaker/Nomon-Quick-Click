@@ -115,6 +115,10 @@ export class Keyboard{
             const status = document.getElementById('prediction-status');
             status.textContent = message;
             status.hidden = !message;
+        }, (model, mean, maximum) => {
+            document.getElementById('prediction-model').textContent = model;
+            document.getElementById('latency-mean').textContent = mean === null ? '—' : Math.round(mean);
+            document.getElementById('latency-max').textContent = maximum === null ? '—' : Math.round(maximum);
         });
         // In the Bloom themes, a rest offers Settings in Finish the word (see settings_rest_s).
         this.engine = createOneClickEngine({rotateIndex: this.rotate_index,

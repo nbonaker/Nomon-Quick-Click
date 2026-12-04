@@ -21,6 +21,8 @@
     <meta http-equiv="pragma" content="no-cache"/>
 </head>
 <style>
+#prediction-metrics { align-self: center; font: 0.875rem/1.35 system-ui, sans-serif; white-space: nowrap; }
+#prediction-metrics .latency-value { display: inline-block; min-width: 4ch; text-align: right; font-variant-numeric: tabular-nums; }
 #prediction-status { position: fixed; bottom: 0.5rem; left: 0.5rem; z-index: 9999; background: white; color: black; padding: 0.4rem; }
 
 textarea {
@@ -303,6 +305,10 @@ html.theme-contrast.theme-bloom-dark .output_text span[style*="grey"] { color: #
 <div id="prediction-status" role="status" hidden></div>
 
 <div class="container space-between" id="top_bar_top">
+    <div id="prediction-metrics" title="Round-trip time for accepted word predictions since this page opened">
+        <div>Model <strong id="prediction-model">—</strong></div>
+        <div>API latency · Mean <span class="latency-value" id="latency-mean">—</span> ms · Max <span class="latency-value" id="latency-max">—</span> ms</div>
+    </div>
     <div>
         <div class="slidecontainer">
             <label for="speed_slider" class="label toprow"><b>Clock Rotation Speed: </b></label>

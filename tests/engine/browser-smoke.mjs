@@ -93,11 +93,19 @@ async function checkKeyboard(browser, mode) {
  });
  await page.waitForFunction(()=>window.testKeyboard.full_init);
  console.log('Engine ready');
+ assert.equal(await page.locator('#prediction-model').textContent(), mode);
+ assert.ok(await page.locator('#prediction-metrics').isVisible());
+ const firstLatency = await page.locator('#latency-mean').textContent();
+ assert.match(firstLatency, /^\d+$/);
+ assert.equal(await page.locator('#latency-max').textContent(), firstLatency);
  await page.keyboard.press('Space'); // dismiss introduction (must not enter an observation)
  assert.equal(await page.evaluate(()=>testKeyboard.engine_snapshot.observations.length),0);
  await page.keyboard.press('Space');
  await page.waitForFunction(()=>testKeyboard.engine_snapshot.word_response_complete && testKeyboard.engine_snapshot.observations.length===1);
  const one=await page.evaluate(()=>testKeyboard.engine_snapshot);
+ const meanLatency = Number(await page.locator('#latency-mean').textContent());
+ const maxLatency = Number(await page.locator('#latency-max').textContent());
+ assert.ok(maxLatency >= meanLatency && maxLatency >= Number(firstLatency));
  assert.equal(one.formatted_observations[0].distrib.length,27);
  assert.ok(one.valid_word_indices.includes(81));assert.ok(one.valid_word_indices.includes(84));
  if (legacy) {

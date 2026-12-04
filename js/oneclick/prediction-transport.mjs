@@ -15,7 +15,7 @@ function asTokens(data) {
     return {...data, results};
 }
 
-function executeLegacyEffects(effects, respond) {
+function executeLegacyEffects(effects, respond, recordLatency) {
     for (const effect of effects) {
         if (effect.type === 'predict-characters') {
             const url = LM_SERVER + '/character/predict?' + new URLSearchParams({left: effect.left});
@@ -23,16 +23,33 @@ function executeLegacyEffects(effects, respond) {
         } else if (effect.type === 'predict-words') {
             const request = ++latestWordRequest;
             const {left, numBest, numPrefix, distribs, config} = effect;
+            const started = performance.now();
             makeCorsPostRequest(LM_SERVER + '/rec/distrib',
                 {left, numBest, numPrefix, distribs, config},
                 data => {
-                    if (request === latestWordRequest) respond({type: 'prediction-response', data});
+                    if (request !== latestWordRequest) return;
+                    if (Array.isArray(data?.prefix) || Array.isArray(data?.best)) {
+                        recordLatency(performance.now() - started);
+                    }
+                    respond({type: 'prediction-response', data});
                 });
         }
     }
 }
 
-export function createPredictionTransport(params, onStatus) {
-    if (params.get('api') === 'legacy') return executeLegacyEffects;
-    return createTextSlingerTransport({model: params.get('model') || undefined, onStatus});
+export function createPredictionTransport(params, onStatus, onMetrics = () => {}) {
+    const legacy = params.get('api') === 'legacy';
+    const model = legacy ? 'legacy' : (params.get('model') || 'subword');
+    let count = 0, total = 0, maximum = 0;
+    onMetrics(model, null, null);
+
+    function recordLatency(ms) {
+        count++;
+        total += ms;
+        maximum = Math.max(maximum, ms);
+        onMetrics(model, total / count, maximum);
+    }
+
+    if (legacy) return (effects, respond) => executeLegacyEffects(effects, respond, recordLatency);
+    return createTextSlingerTransport({model, onStatus, recordLatency});
 }

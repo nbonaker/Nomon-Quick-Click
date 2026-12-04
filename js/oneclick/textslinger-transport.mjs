@@ -52,7 +52,7 @@ function wordRequest(effect) {
 // Keep the latest full snapshot in each lane until its reply is accepted. A new
 // connection replays outstanding work, including initialization if it was interrupted.
 export function createTextSlingerTransport({model = 'subword', server = DEFAULT_SERVER,
-    onStatus = () => {}} = {}) {
+    onStatus = () => {}, recordLatency = () => {}} = {}) {
     const sessionId = Array.from(crypto.getRandomValues(new Uint32Array(4)), n => n.toString(16).padStart(8, '0')).join('');
     const pending = new Map();
     const errors = new Map();
@@ -74,6 +74,7 @@ export function createTextSlingerTransport({model = 'subword', server = DEFAULT_
 
     async function send(connection, job) {
         const {lane} = job.payload;
+        const started = performance.now();
         let response;
         try {
             ({response} = await connection.predict({...job.payload, request_id: String(++serial)}));
@@ -81,6 +82,7 @@ export function createTextSlingerTransport({model = 'subword', server = DEFAULT_
             retryConnection(connection);
             return;
         }
+        const elapsed = performance.now() - started;
         if (connection !== client || pending.get(lane) !== job) return;
         let events;
         try {
@@ -101,6 +103,7 @@ export function createTextSlingerTransport({model = 'subword', server = DEFAULT_
             return;
         }
         pending.delete(lane);
+        if (job.payload.operation === 'words') recordLatency(elapsed);
         errors.delete(lane);
         retryDelay = 1000;
         onStatus(errors.values().next().value || '');

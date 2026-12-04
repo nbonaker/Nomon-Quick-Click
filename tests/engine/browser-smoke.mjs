@@ -138,6 +138,15 @@ async function checkKeyboard(browser, mode) {
  }
  await aimAt(81);await page.keyboard.press('Enter');
  await page.waitForFunction(()=>testKeyboard.engine_snapshot.typed==='a ' && testKeyboard.engine_snapshot.word_response_complete);
+ const messages = await page.consoleMessages();
+ const committedRequest = messages.find(message => message.text().startsWith(`[QuickClick ${mode} #`) &&
+  message.text().endsWith('left context "a "'));
+ assert.ok(committedRequest, 'The request log preserves the committed context and trailing space');
+ const label = await committedRequest.args()[0].jsonValue();
+ const reply = messages.find(message => message.text().startsWith(label + ' top word predictions'));
+ assert.ok(reply, 'The word predictions are logged with the matching request ID');
+ const words = ['cats', 'dog', 'apple'];
+ assert.deepEqual(await reply.args()[2].jsonValue(), legacy ? {completions: words, wholeWords: []} : words);
  assert.equal(await page.evaluate(()=>testKeyboard.engine_snapshot.delay_model.n_samples),1);
  assert.match(await page.locator('#output_textbox').innerText(),/a/);
  if (!legacy) {

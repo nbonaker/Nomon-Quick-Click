@@ -74,10 +74,14 @@ export function createTextSlingerTransport({model = 'subword', server = DEFAULT_
 
     async function send(connection, job) {
         const {lane} = job.payload;
+        const requestId = String(++serial);
+        const isWordRequest = job.payload.operation === 'words';
+        const label = `[QuickClick ${model} #${requestId}]`;
+        if (isWordRequest) console.log(label, 'left context', JSON.stringify(job.payload.left_context));
         const started = performance.now();
         let response;
         try {
-            ({response} = await connection.predict({...job.payload, request_id: String(++serial)}));
+            ({response} = await connection.predict({...job.payload, request_id: requestId}));
         } catch {
             retryConnection(connection);
             return;
@@ -103,7 +107,10 @@ export function createTextSlingerTransport({model = 'subword', server = DEFAULT_
             return;
         }
         pending.delete(lane);
-        if (job.payload.operation === 'words') recordLatency(elapsed);
+        if (isWordRequest) {
+            recordLatency(elapsed);
+            console.log(label, 'top word predictions', response.data.words.predictions.slice(0, 5).map(item => item.word));
+        }
         errors.delete(lane);
         retryDelay = 1000;
         onStatus(errors.values().next().value || '');

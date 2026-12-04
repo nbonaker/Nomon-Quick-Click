@@ -23,6 +23,8 @@ function executeLegacyEffects(effects, respond, recordLatency) {
         } else if (effect.type === 'predict-words') {
             const request = ++latestWordRequest;
             const {left, numBest, numPrefix, distribs, config} = effect;
+            const label = `[QuickClick legacy #${request}]`;
+            console.log(label, 'left context', JSON.stringify(left));
             const started = performance.now();
             makeCorsPostRequest(LM_SERVER + '/rec/distrib',
                 {left, numBest, numPrefix, distribs, config},
@@ -30,6 +32,10 @@ function executeLegacyEffects(effects, respond, recordLatency) {
                     if (request !== latestWordRequest) return;
                     if (Array.isArray(data?.prefix) || Array.isArray(data?.best)) {
                         recordLatency(performance.now() - started);
+                        console.log(label, 'top word predictions', {
+                            completions: (data.prefix ?? []).slice(0, 5).map(item => item.text),
+                            wholeWords: (data.best ?? []).slice(0, 5).map(item => item.text),
+                        });
                     }
                     respond({type: 'prediction-response', data});
                 });

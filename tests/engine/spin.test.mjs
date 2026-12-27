@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {CLOCK_IDS, createOneClickEngine} from '../../js/oneclick/engine/index.mjs';
-import {Spin} from '../../js/oneclick/engine/spin.mjs';
+import {Spin, spinSearches} from '../../js/oneclick/engine/spin.mjs';
 import {localLetterScores} from '../../js/oneclick/engine/letter-model.mjs';
 import {SpacedArray} from '../../js/oneclick/engine/math.mjs';
 import {enterClockSnapshot} from '../../js/oneclick/experiment.mjs';
@@ -40,6 +40,41 @@ test('Spin defaults to independent speeds, four completions, one complete word a
     const jobs = new Spin().begin(Array.from({length:12}, () => [0]));
     assert.deepEqual(jobs.map(job => job.spin.length), [0,4,6,10,11]);
     assert.equal(session({rotateIndex:7}).state().words.period,4.48);
+});
+
+test('Spin caps proposed word lengths at 24 and keeps evidence from every spelling', () => {
+    const cycle = new Spin();
+    const rows = Array.from({length:42}, (_,i) => [i,1]);
+    assert.equal(cycle.begin(rows.slice(0,24))[0].spin.length,0);
+    const jobs = cycle.begin(rows);
+    assert.ok(jobs.some(j=>j.spin.length===21));
+    const three=jobs.find(j=>j.spin.length===14);
+    assert.deepEqual(three.rows,Array.from({length:14},(_,i)=>[3*i+42,3]));
+    for (const j of jobs) if(j!==three)assert.equal(cycle.receive(j.spin, {}),null);
+    assert.equal(cycle.receive(three.spin, {best:list("littlefinger's")})[0].text,"littlefinger's");
+    for(const search of spinSearches)for(const count of [25,42,49,73]){
+        const s=new Spin(4,1,search);
+        const batch=s.begin(Array.from({length:count},()=>[1]));
+        assert.ok(batch.length);
+        for(const job of batch) {
+            assert.ok(job.spin.length>0&&job.rows.length<=24);
+            assert.equal(job.rows.flat().reduce((a,b)=>a+b),count);
+        }
+    }
+});
+
+test('Spin excludes oversized completions and finishes a folded-only batch before Undo', () => {
+    const {send,reply,state,labels,enter}=session();
+    const [one]=send('space').effects;
+    reply(one,{prefix:list('a'.repeat(25),'a'.repeat(24))});
+    assert.deepEqual(labels(),['a'.repeat(24),'Undo']);
+    let effects;
+    for(let i=2;i<=25;i++)({effects}=send('space'));
+    assert.ok(effects.every(e=>wordRequest(e).input_events.length<=24 && e.spin.length>0));
+    for(const e of effects)reply(e,{});
+    assert.equal(state().word_response_complete,true);
+    assert.deepEqual(labels(),['Undo']);
+    assert.equal(enter(CLOCK_IDS.undo).snapshot.observations.length,0);
 });
 
 test('Spin mixes 1% uniform density into each letter before folding, using the period of that press', () => {

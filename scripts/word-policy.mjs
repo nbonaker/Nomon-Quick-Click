@@ -3,7 +3,8 @@
 import {CLOCK_IDS as I} from '../js/oneclick/engine/index.mjs';
 
 export const DEFAULT_RETRIES = 2;
-export const RETRY_POLICY = 'letter-bearing-passes';
+export const MAX_UNDO_MISSES = 3;
+export const RETRY_POLICY = 'letter-bearing-passes-undo-limit-' + MAX_UNDO_MISSES;
 
 // A nonterminating correction has no valid entry rate. Keep it distinct
 // from both an ordinary word error and a failure of the simulation code.
@@ -14,6 +15,9 @@ export class WordPolicy {
     spins = 0;
     undos = 0;
     pendingUndos = 0;
+    undoMisses = 0;
+    abandoned = false;
+    retainedFrom = Infinity;
     accidentalMenu = false;
     deleted = [];
     committed = '';
@@ -98,7 +102,9 @@ export class WordPolicy {
         const menu = action.group === 'letters';
         this.accidentalMenu = !menu && id === I.command && id !== action.id;
         const exhausted = this.current.spellings >= this.maxSpellings;
+        this.retainedFrom = Math.min(this.retainedFrom, before.typed.length, after.typed.length);
         if (id === I.undo || command === 'undo') {
+            this.undoMisses = 0;
             this.undos++;
             if (this.pendingUndos) {
                 this.pendingUndos--;
@@ -109,6 +115,17 @@ export class WordPolicy {
                 // Repair each deletion in text order before resuming.
                 this.deleted.push({target: before.typed.slice(after.typed.length).trim(), spellings: 0});
                 return false;
+            }
+        } else if (action.role === 'undo-commit' || action.role === 'retry') {
+            // Opening the EOW menu between Undo attempts is navigation.
+            // On the third miss keep the actual edits (including insertions)
+            // and the engine's learned timing. Never synthesize a selection.
+            if (++this.undoMisses >= MAX_UNDO_MISSES) {
+                this.abandoned = true;
+                this.committed = after.typed.slice(this.retainedFrom).trim();
+                this.pendingUndos = 0;
+                this.deleted.length = 0;
+                return true;
             }
         }
         const word = after.typed.slice(before.typed.length).trim();

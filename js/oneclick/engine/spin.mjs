@@ -13,6 +13,8 @@ function fold(rows, length) {
 }
 
 const wordStartSlots = 4;
+// Limit the hypothesized word, never the number of observed presses.
+export const MAX_SPIN_WORD_LENGTH = 24;
 export const spinDefaults = Object.freeze({
     letterSpeed: 2, wordSpeed: 3, completions: 4, complete: 1, search: 'top2-half',
     letterModel: defaultLetterModel, letterPhase: 'shuffle', uniformWeight: 0.01,
@@ -36,18 +38,19 @@ function logEvidence(rows) {
 
 function shorterLengths(rows, search) {
     const n = rows.length;
+    const max = Math.min(n - 1, MAX_SPIN_WORD_LENGTH);
     const limit = {twice: 2, three: 3}[search];
     if (limit || search === 'all') {
-        const min = limit ? Math.ceil(n / limit) : 1;
-        return Array.from({length: n - min}, (_, i) => i + min);
+        const min = limit ? Math.max(1, Math.ceil(n / limit)) : 1;
+        return Array.from({length: max - min + 1}, (_, i) => i + min);
     }
     const baseline = logEvidence(rows);
     const scores = [];
-    for (let length = 1; length < n; length++) {
+    for (let length = 1; length <= max; length++) {
         scores.push({length, score: logEvidence(fold(rows, length)) - baseline});
     }
     scores.sort((a, b) => b.score - a.score || b.length - a.length);
-    // Always send the mixed search. For a two- or three-pass ending,
+    // For a two- or three-pass ending,
     // consider that exact period even if it falls outside the top two.
     const cutoff = {'top2-10': -10, 'top2-16': -16, timing20: -20}[search];
     return scores.filter(({length, score}, rank) => {
@@ -89,8 +92,11 @@ export class Spin {
         this.restoreId = null;
         this.replies = new Map();
         this.continuations = [];
-        // The mixed list covers both length N and longer words.
-        this.lengths = [0, ...shorterLengths(rows, this.search)];
+        this.lengths = shorterLengths(rows, this.search);
+        if (this.count <= MAX_SPIN_WORD_LENGTH) this.lengths.unshift(0);
+        // Restricted search modes can run out of lengths after many passes.
+        // Keep a folded search so the revision can finish and Undo stays usable.
+        if (!this.lengths.length) this.lengths.push(MAX_SPIN_WORD_LENGTH);
         return this.lengths.map(length => ({
             spin: {revision, length}, rows: length ? fold(rows, length) : rows,
         }));
@@ -114,15 +120,17 @@ export class Spin {
 
         const complete = [], partial = [];
         const original = this.replies.get(0);
-        for (const {text, logprob} of original.prefix ?? []) {
-            if (typeof text === 'string' && text.length > this.count && Number.isFinite(logprob)) {
+        for (const {text, logprob} of original?.prefix ?? []) {
+            if (typeof text === 'string' && text.length > this.count &&
+                text.length <= MAX_SPIN_WORD_LENGTH && Number.isFinite(logprob)) {
                 partial.push({type: 'prefix', text, logprob, nextIndex: this.count});
             }
         }
         // Iterate in a fixed order so network timing never breaks ties.
-        for (const i of [...this.lengths.slice(1), this.count]) {
+        for (const length of original ? [...this.lengths.slice(1), 0] : this.lengths) {
+            const i = length || this.count;
             if (!i) continue;
-            const reply = i === this.count ? original : this.replies.get(i);
+            const reply = this.replies.get(length);
             const whole = this.count % i === 0;
             for (const {text, logprob} of reply.best ?? []) {
                 if (typeof text !== 'string' || text.length !== i || !Number.isFinite(logprob)) continue;

@@ -118,7 +118,7 @@ export async function simulatePhrase(page, {
             if (!policy.accept(before, state, action)) continue;
 
             const {committed} = policy;
-            const outcome = !committed ? 'omission' : selected !== id ? 'mistimed-enter'
+            const outcome = policy.abandoned ? 'undo-limit' : !committed ? 'omission' : selected !== id ? 'mistimed-enter'
                 : role === 'fallback' ? (id === CLOCK_IDS.literal ? 'literal-fallback' : 'top-whole-word')
                 : role === 'literal' ? 'target-literal' : 'target-prediction';
             words.push({target, undos: policy.undos, spelling_attempts: policy.spellings,

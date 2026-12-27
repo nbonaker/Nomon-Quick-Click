@@ -71,6 +71,46 @@ test('word-start errors use fresh draws and no spelling attempts, even with zero
     assert.equal(policy.retries, 0);
 });
 
+test('three consecutive Undo misses keep inserted words and end this target only', () => {
+    const {policy, press, start} = trial('yes', {likelyCount:3});
+    start('yes','no');
+    press('choose', 1, ['and']);
+    assert.equal(press('undo-commit', 0, ['the']).done, false);
+    assert.equal(press('undo-commit', 0, ['a']).done, false);
+    const end = press('undo-commit', 0);
+    assert.equal(end.done, true);
+    assert.equal(end.text, 'no and the a ');
+    assert.equal(policy.committed, 'no and the a');
+    assert.equal(policy.spellings, 0);
+    assert.equal(policy.abandoned, true);
+    assert.equal(policy.presses, 4);
+});
+
+test('a successful Undo breaks the streak even during a long repair', () => {
+    const {policy, press, start} = trial('me', {spin:true});
+    start('me','you');
+    press('choose', 1, ['and']);
+    for (let i=0;i<2;i++) {
+        assert.equal(press('undo-commit', 0, ['then']).done, false);
+        assert.equal(press('undo-commit', 0).done, false);
+        assert.equal(press('undo-commit', undefined, ['and']).done, false);
+        assert.equal(policy.undoMisses, 0);
+    }
+    assert.equal(policy.abandoned, false);
+});
+
+test('EOW opening the menu between Undo misses neither resets nor counts as a miss', () => {
+    const {policy, press, start} = trial('yes', {eow:true});
+    start('yes','no');
+    press('choose', 1);
+    for (let i=1;i<=3;i++) {
+        press('open-undo');
+        assert.equal(press('undo-commit', 1).done, i===3);
+    }
+    assert.equal(policy.committed, 'no');
+    assert.equal(policy.abandoned, true);
+});
+
 test('a mistimed selection on the third letter-bearing pass stays in the text', () => {
     const {policy, press, start} = trial('boxes', {top6:true});
     start();

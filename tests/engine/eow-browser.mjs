@@ -245,6 +245,7 @@ export async function checkEow(browser, origin, mockTextSlinger, aimAt) {
     assert.equal((await state()).typed, '');
     const report = await page.evaluate(() => quickClickExperiment.report());
     assert.equal(report.layout, 'eow');
+    assert.equal(report.repeat, 'prefix');
     assert.equal(report.uniform_weight,0);
     assert.equal(report.letter_model, 'hybrid');
     assert.equal(report.phase_seed, pending.phase_seed);
@@ -375,6 +376,42 @@ export async function checkEow(browser, origin, mockTextSlinger, aimAt) {
     await ready();
     assert.equal((await state()).words.phases[0], 90);
     assert.equal(await page.evaluate(() => quickClickExperiment.report().word_phase), 'bonaker');
+    await open(2,'bloom','','','&repeat=full');
+    const completeReady = () => page.waitForFunction(() => testKeyboard.engine_snapshot.eow.complete_ready);
+    for (const id of [19,7]) {
+        await space(id);
+        await ready();
+        await completeReady();
+    }
+    const first = requests.at(-1).input_events;
+    await word(86);
+    await space(3);
+    await ready();
+    await space(19);
+    await ready();
+    await completeReady();
+    const [mixedFull, completeFull] = requests.slice(-2);
+    assert.deepEqual([mixedFull.lane,completeFull.lane], ['noisy-current','eow-complete']);
+    assert.deepEqual(mixedFull.input_events,completeFull.input_events);
+    assert.equal(mixedFull.input_events.length,2);
+    assert.ok(Math.abs(tScore(mixedFull) - 2 * tScore(mixed)) < 1e-5);
+    assert.deepEqual(mixedFull.input_events[1],first[1]);
+    assert.deepEqual(await active(), ['there','this','than','End of word']);
+    await word(86);
+    assert.deepEqual(await active(), ['we','be','my','“t”']);
+    await word(0);
+    await ready();
+    const full = await page.evaluate(() => quickClickExperiment.report());
+    assert.equal(full.repeat,'full');
+    assert.equal(full.output,'we');
+    assert.equal(full.actions.at(-1).enter_clocks[0].kind,'whole_word');
+    assert.equal(full.actions.at(-1).eow.search_length,2);
+    assert.equal(full.actions.at(-1).pending_letters_before,1);
+    for (const repeat of ['prefix','unknown']) {
+        await open(2,'bloom','','','&repeat=' + repeat);
+        assert.equal((await state()).eow.repeat,'prefix');
+    }
+
     await open(1,'bloom','bonaker','bonaker');
     assert.equal((await state()).letter_model,'hybrid');
     assert.equal((await state()).letters.clocks[19].phase, 0);

@@ -97,7 +97,7 @@ export function createOneClickEngine({spin = false, spinx = false,
     rotateIndex = spin || spinx ? spinDefaults.letterSpeed : config.default_rotate_ind,
     wordRotateIndex = spin || spinx ? spinDefaults.wordSpeed : undefined,
     useClickOffset = keys.use_click_offset, wordsPerLetter = keys.n_pred, top5 = false, top6 = false,
-    likelyCount = null, eow = false, spinSearch, spinCompletions, spinComplete,
+    likelyCount = null, eow = false, repeat, spinSearch, spinCompletions, spinComplete,
     letterModel = defaultLetterModel, unigrams, letterPhase = null, phaseSeed = 0,
     uniformWeight, spinUniformWeight, wordPhase = null, commands = [], initialDelay} = {}) {
     const replay = letterModel === 'replay';
@@ -128,7 +128,7 @@ export function createOneClickEngine({spin = false, spinx = false,
         if (!['shuffle', 'blend'].includes(letterPhase)) throw new RangeError('Invalid Spin letterPhase');
     }
     const cycle = spinLayout ? new Spin(spinCompletions, spinComplete, spinSearch, spinx) : null;
-    const end = eow ? new EndOfWord() : null;
+    const end = eow ? new EndOfWord(repeat) : null;
     const pass = spinx ? new SpellingPass() : end;
     const fixedCount = eow ? 3 : top5 ? 5 : likelyCount;
     const ranked = fixedCount !== null || top6;
@@ -191,7 +191,6 @@ export function createOneClickEngine({spin = false, spinx = false,
         spellingRevision++;
         wordComplete = false;
         restoreWord = deleted;
-        end?.begin(observations.length);
         const request = {type: 'predict-words', left: typed,
             numBest: Math.max(keys.num_best_fetch, fixedCount ?? 0), numPrefix: keys.num_prefix_fetch, config: 'nomon'};
         if (cycle) {
@@ -200,8 +199,10 @@ export function createOneClickEngine({spin = false, spinx = false,
                 effects.push({...request, spin, distribs: formattedObservations(rows)});
             }
         } else {
+            const evidence = end ? end.evidence(observations) : observations;
+            end?.begin(evidence.length);
             const revision = end ? {eowRevision: end.revision} : replay ? {} : {wordRevision: spellingRevision};
-            effects.push({...request, distribs: formattedObservations(), ...revision});
+            effects.push({...request, distribs: formattedObservations(evidence), ...revision});
         }
         // Clear expired choices immediately, even when the next reply is slow.
         // EOW rebuilds its menu separately on every action.
@@ -322,7 +323,7 @@ export function createOneClickEngine({spin = false, spinx = false,
         if (command === 'undo' || command === 'spell-again') {
             const deleted = command === 'undo' && !observations.length && !end.previous && history.length
                 ? undoWord() : null;
-            end.restart(command === 'spell-again' ? observations : null);
+            end.restart(command === 'spell-again' ? end.evidence(observations) : null);
             observations = [];
             requestWords(deleted);
         }
@@ -466,7 +467,7 @@ export function createOneClickEngine({spin = false, spinx = false,
                     rankedWords = choices;
                 } else if (end) {
                     if (event.eowRevision !== end.revision || wordComplete) break;
-                    end.mixed = rankWords(event.data, observations.length, Infinity);
+                    end.mixed = rankWords(event.data, end.searchLength, Infinity);
                     end.display = offerRestore(end.mixed, restoreWord, 3);
                 } else if (ranked) {
                     const limit = fixedCount ?? (observations.length === 0 ? 3 : 6);
@@ -483,7 +484,7 @@ export function createOneClickEngine({spin = false, spinx = false,
             case 'eow-timeout':
                 if (!end || event.eowRevision !== end.revision || end.complete !== null) break;
                 if (event.type === 'eow-timeout' && end.view !== 'waiting') break;
-                end.receive(rankWords({best: event.data?.best}, observations.length, 7),
+                end.receive(rankWords({best: event.data?.best}, end.searchLength, 7),
                     event.type === 'eow-timeout' ? 'timeout' : event.data ? 'complete' : 'mixed-fallback');
                 if (end.view === 'waiting') openMenu();
                 break;

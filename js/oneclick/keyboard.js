@@ -174,7 +174,8 @@ export class Keyboard{
         const hasSettings = !spinLayout && (topLayout || theme.finish_card);
         this.engine = createOneClickEngine({rotateIndex: this.rotate_index, wordRotateIndex: this.word_rotate_index,
             wordsPerLetter, top5: layout === 'top5', top6: layout === 'top6', likelyCount,
-            eow: layout === 'eow', spin: layout === 'spin', spinx: layout === 'spinx', spinSearch, spinCompletions, spinComplete,
+            eow: layout === 'eow', repeat: params.get('repeat') === 'full' ? 'full' : 'prefix',
+            spin: layout === 'spin', spinx: layout === 'spinx', spinSearch, spinCompletions, spinComplete,
             letterModel, unigrams, letterPhase, phaseSeed, wordPhase, uniformWeight,
             commands: hasSettings && layout !== 'eow' ? [{idle: true, preserveInput: topLayout || !!this.focus || !!this.hold, label: 'Settings', name: 'settings'}] : []});
         this.last_press_time = null;

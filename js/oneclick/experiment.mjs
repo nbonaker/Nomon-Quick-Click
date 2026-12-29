@@ -16,7 +16,7 @@ export function enterClockSnapshot(before, time) {
         else if (id === (before.restore_id ?? before.spin?.restore_id)) kind = 'restore';
         else if (!pending) kind = 'next_word';
         else if (before.spin) kind = before.best_words.some(word => word.clock_id === id) ? 'whole_word' : 'completion';
-        else kind = label.length === letters ? 'whole_word' : 'completion';
+        else kind = label.length === (before.eow?.search_length ?? letters) ? 'whole_word' : 'completion';
         return {id, label, kind, phase};
     });
     return {pending_letters_before: pending, enter_clock_count: clocks.length, enter_clocks: clocks,
@@ -166,6 +166,7 @@ export class Experiment {
             layout: this.layout, words_per_letter: this.wordsPerLetter, likely_count: this.likelyCount,
             prediction_position: this.predictionPosition,
             uniform_weight: state.uniform_weight,
+            ...(state.eow && {repeat: state.eow.repeat}),
             ...(state.spin && {spin_search: state.spin.search, spin_uniform_weight: state.spin.uniform_weight,
                 spin_completions: this.spinCompletions, spin_complete: this.spinComplete}),
             ...(state.phase_seed !== undefined && {phase_seed: state.phase_seed}),

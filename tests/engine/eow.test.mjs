@@ -10,8 +10,8 @@ import {wordRequest, wordResponse} from '../../js/oneclick/textslinger-transport
 
 const next = ['i','the','a','and','it','to','you','of'];
 const options = words => words.map((text, rank) => ({text, rank, logprob: -rank}));
-function session(letterPhase = null, wordPhase = null, letterModel, phaseSeed = 0, uniformWeight) {
-    const engine = createOneClickEngine({eow:true, rotateIndex:2, wordRotateIndex:5, letterModel, letterPhase, wordPhase, phaseSeed, uniformWeight});
+function session(letterPhase = null, wordPhase = null, letterModel, phaseSeed = 0, uniformWeight, repeat) {
+    const engine = createOneClickEngine({eow:true, rotateIndex:2, wordRotateIndex:5, letterModel, letterPhase, wordPhase, phaseSeed, uniformWeight, repeat});
     const state = engine.getSnapshot;
     let time = 0;
     const send = (type, fields = {}) => engine.dispatch({type, time, ...fields});
@@ -564,6 +564,83 @@ for (const weight of [0,0.01]) test(`EOW Spell again combines each prefix and di
     // Undo starts a new shuffle. Only the new press should contribute.
     const afterUndo = raw(19);
     close(type(19),[afterUndo]);
+});
+
+test('EOW full keeps the previous suffix for both searches without changing the letter phases or literal', () => {
+    const full = session(null,null,'hybrid',17,0.01,'full');
+    const prefix = session(null,null,'hybrid',17,0.01,'prefix');
+    assert.equal(session().state().eow.repeat,'prefix');
+    assert.throws(() => createOneClickEngine({eow:true,repeat:'bad'}), /Invalid EOW repeat/);
+    const rows = effect => effect.distribs.map(d=>d.distrib.map(x=>x.logProb));
+    for (const s of [prefix,full]) {
+        for (const id of [2,0,19]) {
+            s.space(id);
+            s.predict(['catch']);
+            s.complete([]);
+        }
+        s.open();
+        s.space(3);
+        s.predict(next);
+    }
+    const [short] = prefix.space(2).effects;
+    const [long] = full.space(2).effects;
+    assert.equal(short.distribs.length,1);
+    assert.equal(long.distribs.length,3);
+    assert.deepEqual(long.distribs[0],short.distribs[0]);
+    assert.deepEqual(wordRequest(long).input_events,wordRequest(long,true).input_events);
+    assert.deepEqual(full.state().letters, prefix.state().letters);
+    const aiming = full.state().letters;
+    full.complete(['a','cat','cot','cut']);
+    full.predict(['ca','catch'],['cat','a']);
+    assert.deepEqual(full.state().letters,aiming);
+    assert.deepEqual(full.labels(),['cat','catch','End of word']);
+    assert.equal(full.state().literal_word.text,'c');
+    assert.equal(full.state().observations.length,1);
+    assert.deepEqual(full.state().cscores,rows(long)[1]);
+    full.open();
+    assert.deepEqual(full.labels(),['cot','cut','c']);
+    full.space(3); // Start a third pass before finishing the second.
+    full.predict(next);
+    assert.deepEqual(full.state().cscores,rows(long)[0]);
+    const [third] = full.space(2).effects;
+    assert.deepEqual(third.distribs.slice(1),long.distribs.slice(1));
+    assert.notDeepEqual(third.distribs[0],long.distribs[0]);
+    full.complete(['dog'],long.eowRevision);
+    assert.equal(full.state().eow.complete_ready,false);
+    full.predict([],['cat']);
+    full.enter(0);
+    assert.equal(full.state().typed,'cat ');
+    assert.equal(full.state().eow.repeat_length,0);
+    full.predict(next);
+    assert.equal(full.space(2).effects[0].distribs.length,1);
+});
+
+test('EOW full drops every old position on overrun and clears all saved evidence on Undo', () => {
+    // A uniform observation has the same log density for every phase. This
+    // makes it possible to check that each pass contributes exactly once.
+    const {state,space,predict,complete,open} = session(null,null,'hybrid',0,1,'full');
+    const type = id => {
+        const [effect] = space(id).effects;
+        complete([]);
+        predict([]);
+        return effect.distribs.map(d=>d.distrib[0].logProb);
+    };
+    const restart = () => {open(); space(3); predict(next);};
+    const [value] = type(2);
+    type(0);
+    restart();
+    assert.deepEqual(type(2),[2*value,value]);
+    restart();
+    assert.deepEqual(type(2),[3*value,value]);
+    assert.deepEqual(type(0),[3*value,2*value]);
+    assert.deepEqual(type(19),[value,value,value]);
+    restart();
+    assert.deepEqual(type(2),[2*value,value,value]);
+    open();
+    space(0);
+    predict(next);
+    assert.equal(state().eow.repeat_length,0);
+    assert.deepEqual(type(2),[value]);
 });
 
 test('EOW can commit a prediction before finishing a repeat and clears the saved evidence', () => {

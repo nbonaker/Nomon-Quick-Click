@@ -138,7 +138,14 @@ For [combined Bonaker timing](https://quickclick.imagineville.org/?layout=eow&sw
 
 Choose **Spell again** if you pressed once for each intended letter and want to give QuickClick more timing information. Start again with the first letter. Before each repeated press, QuickClick uses your timing at that position on the previous pass to spread the most likely letter clocks apart. The letters stay in place and keep their usual speed. Word predictions can update without interrupting the rotation.
 
-After each press, EOW adds the letter log likelihoods from the two passes at that position and applies the language model once to the prefix spelled so far. For example, after `cat`, **Spell again** and another **c**, EOW searches with the combined **c** alone. [SpinX](#spinx) also supplies the previous **a** and **t**. You can select a prediction at any time.
+After each press, EOW adds the letter log likelihoods from the passes at that position and applies the language model once. The `repeat` URL option controls which positions go into both the main predictions and the End of word search.
+
+| Mode | After spelling `cat`, choosing **Spell again** and repeating **c** |
+| --- | --- |
+| [`repeat=prefix`](https://quickclick.imagineville.org/?layout=eow&repeat=prefix) (default) | Both searches use the combined **c** alone. |
+| [`repeat=full`](https://quickclick.imagineville.org/?layout=eow&repeat=full) | Both searches use the combined **c** and the earlier **a** and **t**. |
+
+Both modes keep the same letter clock placement, progress indicator and quoted literal. In the example the literal is **“c”**. You can select a prediction at any time. In full mode, choosing **Spell again** partway through a repeat keeps the remaining letters for the next pass. Trial reports record the effective mode in `repeat`.
 
 If you type more letters than on the previous pass, the two spellings may be out of alignment. On the first extra press, QuickClick discards the entire previous pass and uses only the new spelling for predictions and the quoted literal. If you know you skipped or inserted a letter, use **Undo** to start fresh.
 

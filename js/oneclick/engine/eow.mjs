@@ -58,7 +58,7 @@ export class SpellingPass {
         return [...rows, row.map((value, i) => value + earlier[i])];
     }
 
-    // SpinX keeps using the suffix until the user reaches those positions.
+    // Keep the suffix until the user reaches those positions.
     fullWord(rows) {
         return this.previous ? rows.concat(this.previous.slice(rows.length)) : rows;
     }
@@ -74,13 +74,27 @@ export class SpellingPass {
 // late response can never change a target the user is already aiming for.
 export class EndOfWord extends SpellingPass {
     revision = 0;
+    searchLength = 0;
     view = 'typing';
     mixed = [];
     display = [];
     complete = null;
 
+    constructor(repeat = 'prefix') {
+        super();
+        if (repeat !== 'prefix' && repeat !== 'full') throw new RangeError('Invalid EOW repeat mode');
+        this.repeat = repeat;
+    }
+
+    // The empty pass keeps the usual next-word screen. From its first
+    // letter, both searches can use positions the user has yet to repeat.
+    evidence(rows) {
+        return this.repeat === 'full' && rows.length ? this.fullWord(rows) : rows;
+    }
+
     begin(letters) {
         this.revision++;
+        this.searchLength = letters;
         this.complete = letters ? null : [];
         this.source = letters ? 'pending' : 'next-words';
         this.mixed = [];
@@ -137,6 +151,6 @@ export class EndOfWord extends SpellingPass {
         const preview = this.view === 'typing' && this.source === 'next-words'
             ? this.alternatives(null).map(word => word.text) : [];
         return {view: this.view, revision: this.revision, complete_ready: this.complete !== null, source: this.source,
-            repeat_length: this.repeatLength, more_preview: preview};
+            repeat: this.repeat, repeat_length: this.repeatLength, search_length: this.searchLength, more_preview: preview};
     }
 }

@@ -25,7 +25,7 @@ export class SwitchClockGrid extends TopClockGrid {
         const {screen_width: width, screen_height: height, ctx} = face;
         const view = state.eow?.view ?? 'typing';
         const menu = view === 'menu';
-        const midWord = !!state.observations.length;
+        const midWord = !!(state.observations.length || state.spin?.repeat_length);
         face.clear();
         hand.clear();
         this.wordClocks.clear();
@@ -49,6 +49,8 @@ export class SwitchClockGrid extends TopClockGrid {
         const slots = state.spin && midWord ? prefixSlots + state.spin.complete : 4;
         const ids = state.spin ? [...Array.from({length: slots}, (_, i) => i), CLOCK_IDS.undo]
             : [0, 1, 2, !menu ? CLOCK_IDS.command : midWord ? CLOCK_IDS.literal : 3];
+        // Reserve the Respell slot between passes so Undo doesn't move.
+        if (midWord && state.spin?.search === 'explicit') ids.splice(slots, 0, CLOCK_IDS.command);
         const header = keygrid.groupHeaderHeight;
         const words = state.spin ? (midWord ? 'Completions' : 'Next words')
             : !menu ? 'Predictions' : midWord ? 'Complete words' : 'More predictions';
@@ -57,10 +59,12 @@ export class SwitchClockGrid extends TopClockGrid {
         const pitch = width / ids.length;
         const gap = Math.min(12, rowHeight * 0.045, pitch * 0.04);
         const labelSize = Math.min(27, header * 0.54, pitch * 0.14);
-        const previous = state.eow?.repeat_length;
-        if (!menu && previous) {
+        const previous = state.eow?.repeat_length ?? state.spin?.repeat_length;
+        if (!menu && (previous || state.spin?.at_limit)) {
             const n = state.observations.length;
-            const hint = n > previous ? 'Using new spelling only' : 'Spell again  ·  ' + n + ' of ' + previous + ' combined';
+            const hint = state.spin?.at_limit ? '24 letters  ·  Choose a word, Respell or Undo'
+                : n > previous ? 'Using new spelling only'
+                : (state.spin ? 'Respelling' : 'Spell again') + '  ·  ' + n + ' of ' + previous + ' combined';
             const margin = keygrid.predictionWidth ? header * .2 : 2 * gap;
             caption(ctx, hint, width - margin, rowHeight + header / 2, labelSize,
                 (width - keygrid.predictionWidth) * .45, theme.text_secondary, 'right');
@@ -70,7 +74,7 @@ export class SwitchClockGrid extends TopClockGrid {
             const groups = [{title: words, ids: loading ? [] : ids}];
             if (!loading && state.spin && midWord) {
                 groups[0].ids = ids.slice(0, prefixSlots);
-                groups.push({title: 'Complete words', ids: ids.slice(prefixSlots, slots)}, {ids: [CLOCK_IDS.undo]});
+                groups.push({title: 'Complete words', ids: ids.slice(prefixSlots, slots)}, {ids: ids.slice(slots)});
             } else if (state.eow && (!menu || midWord)) {
                 groups[0].ids = ids.slice(0, 3);
                 groups.push({ids: [ids[3]], title: menu ? 'As typed' : 'Menu',
@@ -124,7 +128,7 @@ export class SwitchClockGrid extends TopClockGrid {
                 draw_card(ctx, x, y, w, h);
                 const radius = Math.min(h * .24, w * .18);
                 const label = row ? item.label : predictionLabel(state, item);
-                const preview = id === CLOCK_IDS.command && state.eow.more_preview.length > 0;
+                const preview = id === CLOCK_IDS.command && state.eow?.more_preview.length > 0;
                 const clock = new Clock(face, hand, x + w * (preview ? .24 : .5), y + h / 2 - radius * .47, radius, label, !row);
                 clock.card_label = true;
                 clock.label_pos = 'below';

@@ -3,7 +3,7 @@ import * as infoscreen from './info_screens.js';
 import * as kconfig from './kconfig.js';
 import * as config from './config.js';
 import {createOneClickEngine, CLOCK_IDS} from './engine/session.mjs';
-import {theme, wordsPerLetter, layout, letterModel, topLayout, predictionPosition, rankedLayout, likelyCount, switchHeadings, spinSearch, spinCompletions, spinComplete} from './theme.js';
+import {theme, wordsPerLetter, layout, letterModel, topLayout, predictionPosition, rankedLayout, likelyCount, switchHeadings, spinLayout, spinSearch, spinCompletions, spinComplete} from './theme.js';
 import {TopClockGrid} from './top-clock-grid.js';
 import {SwitchClockGrid} from './eow-clock-grid.js';
 import {Settings} from './settings.js';
@@ -81,11 +81,11 @@ export class Keyboard{
             window.addEventListener('pagehide', cancel);
             document.addEventListener('visibilitychange', () => { if (document.hidden) cancel(); });
         }
-        this.show_letter_ranks = layout === 'spin' && params.get('letterRanks') === '1';
+        this.show_letter_ranks = spinLayout && params.get('letterRanks') === '1';
         const phasePolicy = key => layout === 'eow' && !this.focus && params.get(key) === 'bonaker' ? 'bonaker' : null;
-        const letterPhase = layout === 'spin' && params.get('letterPhase') === 'blend' ? 'blend' : phasePolicy('letterPhase');
+        const letterPhase = spinLayout && params.get('letterPhase') === 'blend' ? 'blend' : phasePolicy('letterPhase');
         const wordPhase = phasePolicy('wordPhase');
-        const weight = (params.get('uniformWeight') ?? (layout === 'spin' ? params.get('spinUniformWeight') : null))?.trim();
+        const weight = (params.get('uniformWeight') ?? (spinLayout ? params.get('spinUniformWeight') : null))?.trim();
         const uniformWeight = weight && Number(weight) >= 0 && Number(weight) <= 1 ? Number(weight) : undefined;
         const phaseSeed = params.get('phaseSeed') ?? params.get('seed') ?? crypto.getRandomValues(new Uint32Array(1))[0];
         if (this.focus) {
@@ -154,7 +154,7 @@ export class Keyboard{
             trial.initialSpeed = this.rotate_index;
             trial.wordsPerLetter = rankedLayout ? null : wordsPerLetter;
             trial.likelyCount = likelyCount;
-            if (layout === 'spin') Object.assign(trial, {spinSearch, spinCompletions, spinComplete});
+            if (spinLayout) Object.assign(trial, {spinSearch, spinCompletions, spinComplete});
             trial.initialTiming = timing;
             trial.letterPhase = letterPhase;
             trial.wordPhase = wordPhase;
@@ -171,10 +171,10 @@ export class Keyboard{
             document.getElementById('latency-mean').textContent = mean === null ? '—' : Math.round(mean);
             document.getElementById('latency-max').textContent = maximum === null ? '—' : Math.round(maximum);
         }, trial);
-        const hasSettings = layout !== 'spin' && (topLayout || theme.finish_card);
+        const hasSettings = !spinLayout && (topLayout || theme.finish_card);
         this.engine = createOneClickEngine({rotateIndex: this.rotate_index, wordRotateIndex: this.word_rotate_index,
             wordsPerLetter, top5: layout === 'top5', top6: layout === 'top6', likelyCount,
-            eow: layout === 'eow', spin: layout === 'spin', spinSearch, spinCompletions, spinComplete,
+            eow: layout === 'eow', spin: layout === 'spin', spinx: layout === 'spinx', spinSearch, spinCompletions, spinComplete,
             letterModel, unigrams, letterPhase, phaseSeed, wordPhase, uniformWeight,
             commands: hasSettings && layout !== 'eow' ? [{idle: true, preserveInput: topLayout || !!this.focus || !!this.hold, label: 'Settings', name: 'settings'}] : []});
         this.last_press_time = null;
@@ -201,6 +201,7 @@ export class Keyboard{
      */
     send_engine_event(event, aimedState = this.engine_snapshot){
         if (event.type === 'enter' && !this.can_select_word()) return this.engine_snapshot;
+        if (event.type === 'space' && this.engine_snapshot.spin?.at_limit) return this.engine_snapshot;
         if (this.trial?.finished && (event.type === 'space' || event.type === 'enter')) return this.engine_snapshot;
         const {snapshot, effects} = this.engine.dispatch(event);
         const previous = this.engine_snapshot;
@@ -217,10 +218,10 @@ export class Keyboard{
         this.top_word = snapshot.top_word;
         if (snapshot.ready) {
             if (!previous.ready) this.render_focus(true);
-            if (this.show_letter_ranks && (snapshot.spin.revision !== previous.spin.revision ||
+            if (this.show_letter_ranks && (event.type === 'enter' || snapshot.spin.revision !== previous.spin.revision ||
                 snapshot.phased_seq !== previous.phased_seq)) {
                 // Spin's local scores are ready on Space. Blended scores arrive with the words.
-                const current = snapshot.observations.length && snapshot.phased_seq === snapshot.press_seq;
+                const current = (snapshot.observations.length || snapshot.spin.repeat_length) && snapshot.phased_seq === snapshot.press_seq;
                 this.keygrid.set_letter_ranks(current ? snapshot.cscores : []);
             }
             const openingMenu = snapshot.eow?.view === 'menu' && previous.eow.view !== 'menu';

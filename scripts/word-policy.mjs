@@ -45,7 +45,7 @@ export class WordPolicy {
         const current = this.current;
         const position = state.observations.length % current.target.length;
         if (role === 'letter' && position === 0) {
-            if (state.observations.length) this.spins++;
+            if (state.observations.length || state.spin?.repeat_length) this.spins++;
             current.spellings++;
         }
 
@@ -85,20 +85,29 @@ export class WordPolicy {
         }
         if (s.eow?.more_preview?.includes(target)) return {role: 'open-preview', id: I.command};
         const position = n % target.length;
-        if (n < target.length || (s.spin && (position || canSpell))) {
+        const explicit = s.spin?.search === 'explicit';
+        // A mistimed selection can start a pass after the spelling budget is
+        // exhausted. The predictions are still selectable in that case.
+        const exhaustedRestart = explicit && s.spin.repeat_length && !n && !canSpell;
+        if (explicit && canSpell && (n >= target.length || s.spin.at_limit)) {
+            return {role: 'respell', id: I.command};
+        }
+        if ((!exhaustedRestart && n < target.length && !s.spin?.at_limit) ||
+            (s.spin && !explicit && (position || canSpell))) {
             const letter = s.letters.clocks.find(c => c.label === target[position]);
             return action('letter', letter.id);
         }
         if (s.eow) return {role: 'open-complete', id: I.command};
         if (!s.spin && canSpell) return {role: 'retry', id: I.undo};
         if (best) return {role: 'fallback', id: best.clock_id ?? I.best};
-        return {role: 'fallback', id: s.spin ? s.valid_word_indices.find(i => i !== I.undo) ?? I.undo : I.literal};
+        return {role: 'fallback', id: s.spin ? s.valid_word_indices.find(i => i < I.literal) ?? I.undo : I.literal};
     }
 
     // Return true only when this reference word is finished.
     accept(before, after, action) {
         if (action.role === 'letter') return false;
         const {id, command} = after.last_selection;
+        if (command === 'respell') return false;
         const menu = action.group === 'letters';
         this.accidentalMenu = !menu && id === I.command && id !== action.id;
         const exhausted = this.current.spellings >= this.maxSpellings;
@@ -138,7 +147,7 @@ export class WordPolicy {
         } else {
             // Commands only finish a word if they clear the final allowed
             // spelling without a commit. Score that case as an omission.
-            if (!exhausted || !before.observations.length || after.observations.length) return false;
+            if (!exhausted || !(before.observations.length || before.spin?.repeat_length) || after.observations.length) return false;
         }
         if (this.deleted.pop()) return false;
         this.committed = word;

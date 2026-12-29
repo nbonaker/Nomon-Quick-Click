@@ -1,5 +1,5 @@
 import {default_rotate_ind, period_li} from './engine/config.mjs';
-import {spinDefaults} from './engine/spin.mjs';
+import {isSpinLayout, spinDefaults} from './engine/spin.mjs';
 
 function rotations(value, fallback) {
     const text = value?.trim();
@@ -14,7 +14,7 @@ function speed(value, fallback = default_rotate_ind) {
 
 export function switchTiming(params, savedSpeed = default_rotate_ind) {
     const single = params.get('switches') === '1';
-    const spin = params.get('layout') === 'spin';
+    const spin = isSpinLayout(params.get('layout'));
     if (!spin && !single && !params.has('letterSpeed') && !params.has('wordSpeed')) {
         return {letterSpeed: speed(savedSpeed), wordSpeed: speed(savedSpeed)};
     }

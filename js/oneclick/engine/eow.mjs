@@ -40,13 +40,41 @@ export function nextLetterScores(candidates, position, localScores) {
         (1 - fallbackWeight) * value / total + fallbackWeight * weights[i] / sum));
 }
 
-// One spelling revision owns both searches. Freeze the menu on entry so a
-// late response can never change a target the user is already aiming for.
-export class EndOfWord {
-    revision = 0;
-    view = 'typing';
+// EOW and SpinX know the exact start of each spelling pass.
+export class SpellingPass {
     previous = null;
     repeatLength = 0;
+
+    // A longer pass invalidates the alignment. Recover every raw press of
+    // this pass, including those already combined with the previous spelling.
+    append(rows, row) {
+        if (!this.previous) return [...rows, row];
+        this.rawPass.push(row);
+        const earlier = this.previous[rows.length];
+        if (!earlier) {
+            this.previous = null;
+            return this.rawPass;
+        }
+        return [...rows, row.map((value, i) => value + earlier[i])];
+    }
+
+    // SpinX keeps using the suffix until the user reaches those positions.
+    fullWord(rows) {
+        return this.previous ? rows.concat(this.previous.slice(rows.length)) : rows;
+    }
+
+    restart(rows = null) {
+        this.previous = rows;
+        this.repeatLength = rows?.length ?? 0;
+        this.rawPass = [];
+    }
+}
+
+// One spelling revision owns both searches. Freeze the menu on entry so a
+// late response can never change a target the user is already aiming for.
+export class EndOfWord extends SpellingPass {
+    revision = 0;
+    view = 'typing';
     mixed = [];
     display = [];
     complete = null;
@@ -74,25 +102,6 @@ export class EndOfWord {
     wordShift(row, length, count, ticks, policy) {
         if (policy !== 'bonaker' || ticks !== 91) return 0;
         return bonakerWordShifts[row + (length ? 'Word' : 'Start')][count] ?? 0;
-    }
-
-    // Align by position provisionally. An extra press makes every earlier
-    // pairing uncertain, so restore the whole current pass at once.
-    append(rows, row) {
-        if (!this.previous) return [...rows, row];
-        this.rawPass.push(row);
-        const earlier = this.previous[rows.length];
-        if (!earlier) {
-            this.previous = null;
-            return this.rawPass;
-        }
-        return [...rows, row.map((value, i) => value + earlier[i])];
-    }
-
-    restart(rows = null) {
-        this.previous = rows;
-        this.repeatLength = rows?.length ?? 0;
-        this.rawPass = [];
     }
 
     open() {

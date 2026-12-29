@@ -111,6 +111,16 @@ export async function checkHoldSwitch(browser, origin, mockTextSlinger, aimAt) {
     assert.deepEqual(await page.evaluate(() => sounds), [false]);
     assert.match(await page.locator('.press-sign').textContent(), /again/);
 
+    await open('spinx');
+    await page.keyboard.press('Space');
+    await ready();
+    await hold(86);
+    assert.equal((await report()).actions.at(-1).choice, 'Respell');
+    assert.equal((await report()).pending_letters, 1);
+    await hold(85);
+    await ready();
+    assert.equal((await report()).pending_letters, 0);
+
     await open('eow');
     await hold(86); // More
     await aimAt(page, 1, 'letters'); // Go back

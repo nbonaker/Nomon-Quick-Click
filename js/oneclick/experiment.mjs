@@ -6,6 +6,7 @@ export function enterClockSnapshot(before, time) {
     const {words, valid_word_indices} = before;
     const ids = before.word_response_complete === false ? [] : valid_word_indices;
     const letters = before.observations.length;
+    const pending = Math.max(letters, before.spin?.repeat_length ?? 0);
     const clocks = ids.map(id => {
         const {label, phase} = words.clocks[id];
         let kind;
@@ -13,12 +14,13 @@ export function enterClockSnapshot(before, time) {
         else if (id === CLOCK_IDS.command) kind = 'command';
         else if (id === CLOCK_IDS.literal) kind = 'literal';
         else if (id === (before.restore_id ?? before.spin?.restore_id)) kind = 'restore';
-        else if (!letters) kind = 'next_word';
+        else if (!pending) kind = 'next_word';
         else if (before.spin) kind = before.best_words.some(word => word.clock_id === id) ? 'whole_word' : 'completion';
         else kind = label.length === letters ? 'whole_word' : 'completion';
         return {id, label, kind, phase};
     });
-    return {pending_letters_before: letters, enter_clock_count: clocks.length, enter_clocks: clocks,
+    return {pending_letters_before: pending, enter_clock_count: clocks.length, enter_clocks: clocks,
+        ...(before.spin?.search === 'explicit' && {pass_letters_before: letters}),
         enter_period_s: words.period, enter_ticks_per_turn: words.num_divs_time,
         enter_frame_age_s: time - words.latest_time};
 }
@@ -164,7 +166,7 @@ export class Experiment {
             layout: this.layout, words_per_letter: this.wordsPerLetter, likely_count: this.likelyCount,
             prediction_position: this.predictionPosition,
             uniform_weight: state.uniform_weight,
-            ...(this.layout === 'spin' && {spin_search: this.spinSearch, spin_uniform_weight: state.spin.uniform_weight,
+            ...(state.spin && {spin_search: state.spin.search, spin_uniform_weight: state.spin.uniform_weight,
                 spin_completions: this.spinCompletions, spin_complete: this.spinComplete}),
             ...(state.phase_seed !== undefined && {phase_seed: state.phase_seed}),
             ...(letterPhase && {letter_phase: letterPhase}),
@@ -175,7 +177,7 @@ export class Experiment {
                 letter_rotations: timing.letterRotations, word_rotations: timing.wordRotations,
                 rotations: timing.letterRotations === timing.wordRotations ? timing.letterRotations : null} : {}),
             phrase_id: this.phraseId, seed: this.seed,
-            reference: this.reference, output, pending_letters: state.observations.length,
+            reference: this.reference, output, pending_letters: Math.max(state.observations.length, state.spin?.repeat_length ?? 0),
             ready_ms: this.readyMs, completed: false, actions: this.actions, requests: this.requests,
             connection_events: this.connectionEvents,
             summary: {presses: this.actions.length, baseline_presses: baseline,

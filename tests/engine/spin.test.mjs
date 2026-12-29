@@ -11,7 +11,7 @@ const list = (...words) => words.map((text, i) => ({text, logprob: 0 - i}));
 const start = {prefix: list('i','the','a','you','then')};
 
 function session(options = {}) {
-    const engine = createOneClickEngine({spin:true, ...options});
+    const engine = createOneClickEngine({spin:!options.spinx, ...options});
     const state = engine.getSnapshot;
     const send = (type, props = {}) => engine.dispatch({type, time:0, ...props});
     const reply = ({spin}, data = start) => send('prediction-response', {spin, data});
@@ -40,6 +40,104 @@ test('Spin defaults to independent speeds, four completions, one complete word a
     const jobs = new Spin().begin(Array.from({length:12}, () => [0]));
     assert.deepEqual(jobs.map(job => job.spin.length), [0,4,6,10,11]);
     assert.equal(session({rotateIndex:7}).state().words.period,4.48);
+});
+
+test('SpinX combines repeated positions once, preserves the suffix and accepts a word mid-pass', () => {
+    const {send, reply, state, labels, enter} = session({spinx:true, spinSearch:'all'});
+    const initial = state();
+    assert.deepEqual(labels(), ['i','the','a','you']);
+    assert.equal(initial.spin.search, 'explicit');
+    assert.equal(initial.spin.uniform_weight, 0.01);
+    assert.equal(initial.letter_phase, 'shuffle');
+    assert.equal(initial.letters.period, 4.92);
+    assert.equal(initial.words.period, 4.48);
+    const press = () => {
+        const {letters:g, delay_model:{mu,sigma2}} = state();
+        const raw = g.phases.map(p => {
+            const diff = (p/g.num_divs_time - 0.5)*g.period - mu;
+            const gaussian = Math.exp(-diff*diff/(2*sigma2))/Math.sqrt(2*Math.PI*sigma2);
+            return Math.log(0.99*gaussian + 0.01/g.period);
+        });
+        const {effects} = send('space');
+        assert.deepEqual(effects.map(e=>e.spin.length), [0]);
+        const request = wordRequest(effects[0]);
+        assert.equal(request.nbest, 200);
+        assert.equal(request.input_channel.complete_prior, 0.5);
+        reply(effects[0], {prefix:list('catch'), best:list('a','at','cat','cats')});
+        return {raw, rows:request.input_events.map(e=>e.alternatives.map(a=>a.log_likelihood))};
+    };
+    const check = (actual, expected) => {
+        assert.equal(actual.length,expected.length);
+        actual.forEach((row,i)=>row.forEach((value,j)=>assert.ok(Math.abs(value-expected[i][j])<1e-10)));
+    };
+    const add = (a,b) => a.map((v,i)=>v+b[i]);
+    const first = [press().raw,press().raw,press().raw];
+    check(state().observations, first);
+    assert.deepEqual(labels(), ['catch','cat','Respell','Undo']);
+    const restart = enter(CLOCK_IDS.command);
+    assert.deepEqual(restart.effects, []);
+    assert.equal(restart.snapshot.last_selection.command, 'respell');
+    assert.equal(state().top_word, 'catch');
+    assert.deepEqual(state().delay_model, initial.delay_model);
+    assert.deepEqual(state().typed_versions, []);
+    assert.deepEqual(labels(), ['catch','cat','Undo']);
+    assert.equal(state().spin.repeat_length, 3);
+    check([state().cscores], [first[0]]);
+    const second = press();
+    const merged = add(first[0],second.raw);
+    check(second.rows, [merged,first[1],first[2]]);
+    check([state().cscores], [first[1]]);
+    assert.deepEqual(labels(), ['catch','cat','Respell','Undo']);
+    // A third pass can start even if the previous pass was partial.
+    enter(CLOCK_IDS.command);
+    check([state().cscores], [merged]);
+    const third = press();
+    check(third.rows, [add(merged,third.raw),first[1],first[2]]);
+    const commit = enter(4);
+    assert.equal(commit.snapshot.typed, 'cat ');
+    assert.equal(commit.snapshot.spin.repeat_length, 0);
+    assert.equal(commit.snapshot.delay_model.n_samples,initial.delay_model.n_samples+1);
+    assert.equal(commit.effects[0].distribs.length,0);
+    reply(commit.effects[0]);
+    press();
+    enter(CLOCK_IDS.command);
+    const clear = enter(CLOCK_IDS.undo);
+    assert.equal(clear.snapshot.typed,'cat ');
+    assert.equal(clear.snapshot.spin.repeat_length,0);
+    reply(clear.effects[0]);
+    const undo = enter(CLOCK_IDS.undo);
+    reply(undo.effects[0]);
+    assert.equal(state().typed,'');
+    assert.equal(state().restore_id,3);
+    assert.equal(enter(3).snapshot.typed,'cat ');
+});
+
+test('SpinX drops a misaligned earlier pass, blocks stale choices and never wraps implicitly', () => {
+    const {send, reply, state, enter, labels} = session({spinx:true,uniformWeight:1});
+    const [original] = send('space').effects;
+    reply(original, {});
+    assert.deepEqual(labels(),['Respell','Undo']);
+    enter(CLOCK_IDS.command);
+    const [repeat] = send('space').effects;
+    assert.equal(repeat.distribs[0].distrib[0].logProb, 2*original.distribs[0].distrib[0].logProb);
+    const [longer] = send('space').effects;
+    assert.deepEqual(longer.distribs, [original.distribs[0],original.distribs[0]]);
+    reply(repeat, {best:list('a')});
+    assert.equal(state().word_response_complete,false);
+    assert.deepEqual(send('enter').effects,[]);
+    reply(longer,{best:list('at')});
+    assert.deepEqual(labels(),['at','Respell','Undo']);
+    for(let n=3;n<=24;n++){
+        const {effects} = send('space');
+        assert.equal(effects.length,1);
+        assert.equal(effects[0].distribs.length,n);
+        reply(effects[0],{});
+    }
+    assert.equal(state().spin.at_limit,true);
+    assert.deepEqual(send('space').effects,[]);
+    enter(CLOCK_IDS.command);
+    assert.equal(state().spin.at_limit,false);
+    assert.equal(send('space').effects[0].distribs.length,24);
 });
 
 test('Spin caps proposed word lengths at 24 and keeps evidence from every spelling', () => {

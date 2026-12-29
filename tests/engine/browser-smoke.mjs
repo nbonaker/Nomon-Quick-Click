@@ -418,14 +418,24 @@ async function checkSimulatedRetries(browser) {
  assert.equal(chain.summary.presses,5);
  assert.equal(chain.output,'cats');
  nextWords = ['cats'];
- for (const layout of ['spin','eow']) {
+ for (const layout of ['spin','spinx','eow']) {
   const report = await run('an cats', misspell, layout);
   assert.equal(report.layout,layout);
   assert.deepEqual(report.simulation.words.map(w=>w.spelling_attempts),[3,0]);
   assert.deepEqual(report.actions.filter(a=>a.role==='letter').map(a=>a.attempt),[0,0,1,1,2,2]);
   assert.equal(report.actions.filter(a=>a.role==='spell-again').length,layout==='eow' ? 2 : 0);
+  assert.equal(report.actions.filter(a=>a.role==='respell').length,layout==='spinx' ? 2 : 0);
   assert.equal(report.simulation.words[1].committed,'cats');
  }
+ // The first repeated letter should recover the complete two-letter word.
+ correctOn = 2;
+ const spinx = await run('an', misspell, 'spinx');
+ assert.equal(spinx.output,'an');
+ assert.deepEqual(spinx.actions.map(a=>a.role),['letter','letter','respell','letter','choose']);
+ assert.equal(spinx.actions[2].choice,'Respell');
+ assert.deepEqual(requests.map(r=>r.input_events.length),[0,1,2,2,0]);
+ assert.equal(spinx.spin_search,'explicit');
+ correctOn = Infinity;
  // Simulate a rest before the trial. At sentence start only cats and Settings are active.
  await page.goto(`http://127.0.0.1:${server.address().port}/html/oneclick.html?experiment=1&layout=top&reference=cats`);
  await page.waitForFunction(() => window.quickClickExperiment?.state().ready);

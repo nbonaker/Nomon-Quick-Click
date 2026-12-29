@@ -1,8 +1,8 @@
 import * as config from './config.mjs';
 import * as keys from './keyboard-config.mjs';
 import {UserDelayModel, SpacedArray, logAddExp, argMax} from './math.mjs';
-import {EndOfWord, nextLetterScores} from './eow.mjs';
-import {Spin, spinDefaults} from './spin.mjs';
+import {EndOfWord, SpellingPass, nextLetterScores} from './eow.mjs';
+import {Spin, spinDefaults, MAX_SPIN_WORD_LENGTH} from './spin.mjs';
 import {defaultLetterModel, localLetterScores, shuffleLetterRanks} from './letter-model.mjs';
 import {HybridLetters} from './hybrid.mjs';
 
@@ -93,9 +93,9 @@ function phaseAngle(group, id) {
 }
 
 /** A session with explicit input time and no host dependencies. See engine/README.md. */
-export function createOneClickEngine({spin = false,
-    rotateIndex = spin ? spinDefaults.letterSpeed : config.default_rotate_ind,
-    wordRotateIndex = spin ? spinDefaults.wordSpeed : undefined,
+export function createOneClickEngine({spin = false, spinx = false,
+    rotateIndex = spin || spinx ? spinDefaults.letterSpeed : config.default_rotate_ind,
+    wordRotateIndex = spin || spinx ? spinDefaults.wordSpeed : undefined,
     useClickOffset = keys.use_click_offset, wordsPerLetter = keys.n_pred, top5 = false, top6 = false,
     likelyCount = null, eow = false, spinSearch, spinCompletions, spinComplete,
     letterModel = defaultLetterModel, unigrams, letterPhase = null, phaseSeed = 0,
@@ -103,14 +103,15 @@ export function createOneClickEngine({spin = false,
     const replay = letterModel === 'replay';
     // Old Spin configurations used a layout-specific option. An explicit
     // uniformWeight, including zero, always takes precedence.
-    const legacyWeight = spin && uniformWeight === undefined && spinUniformWeight !== undefined;
+    const spinLayout = spin || spinx;
+    const legacyWeight = spinLayout && uniformWeight === undefined && spinUniformWeight !== undefined;
     if (replay) uniformWeight = 0;
     else if (legacyWeight) uniformWeight = spinUniformWeight;
-    else if (uniformWeight === undefined) uniformWeight = spin ? spinDefaults.uniformWeight : 0;
+    else if (uniformWeight === undefined) uniformWeight = spinLayout ? spinDefaults.uniformWeight : 0;
     if (!Number.isFinite(uniformWeight) || uniformWeight < 0 || uniformWeight > 1) {
         throw new RangeError(legacyWeight ? 'Invalid spinUniformWeight' : 'Invalid uniformWeight');
     }
-    const hybrid = letterModel === 'hybrid' ? new HybridLetters(unigrams, spin ? undefined : 0) : null;
+    const hybrid = letterModel === 'hybrid' ? new HybridLetters(unigrams, spin && !spinx ? undefined : 0) : null;
     if (!replay && !hybrid && letterModel !== 'bigram' && letterModel !== 'trigram') throw new RangeError('Invalid letterModel');
     if (likelyCount !== null && !isLikelyCount(likelyCount)) throw new RangeError('Invalid likelyCount');
     if ([top5, top6, likelyCount !== null].filter(Boolean).length > 1) {
@@ -119,15 +120,16 @@ export function createOneClickEngine({spin = false,
     if (eow && (likelyCount !== null || top5 || top6 || commands.length)) {
         throw new TypeError('EOW supplies its own predictions and commands');
     }
-    if (spin && (eow || likelyCount !== null || top5 || top6 || commands.length)) {
+    if (spinLayout && (eow || likelyCount !== null || top5 || top6 || commands.length)) {
         throw new TypeError('Spin supplies its own predictions and Undo');
     }
-    if (spin) {
+    if (spinLayout) {
         letterPhase = replay ? 'blend' : letterPhase ?? spinDefaults.letterPhase;
         if (!['shuffle', 'blend'].includes(letterPhase)) throw new RangeError('Invalid Spin letterPhase');
     }
-    const cycle = spin ? new Spin(spinCompletions, spinComplete, spinSearch) : null;
+    const cycle = spinLayout ? new Spin(spinCompletions, spinComplete, spinSearch, spinx) : null;
     const end = eow ? new EndOfWord() : null;
+    const pass = spinx ? new SpellingPass() : end;
     const fixedCount = eow ? 3 : top5 ? 5 : likelyCount;
     const ranked = fixedCount !== null || top6;
     if (!Number.isInteger(rotateIndex) || !config.period_li[rotateIndex]) throw new RangeError('Invalid rotateIndex');
@@ -151,7 +153,7 @@ export function createOneClickEngine({spin = false,
         return {word: c.word.toLowerCase(), label: c.label, name: c.word.toLowerCase()};
     });
     // EOW reserves letterPhase for its optional Bonaker timing offset.
-    const placement = spin ? letterPhase : hybrid ? 'shuffle' : null;
+    const placement = spinLayout ? letterPhase : hybrid ? 'shuffle' : null;
     const shuffle = placement === 'shuffle';
     if (shuffle) phaseSeed = String(phaseSeed);
     const localOnly = !replay && (shuffle || (!end && !cycle));
@@ -169,7 +171,7 @@ export function createOneClickEngine({spin = false,
     let effects = [], layoutRevision = 0, spellingRevision = 0;
     const formattedObservations = (rows = observations) => rows.map(row => ({distrib: row.map((logProb, i) => ({text: alphabet[i], logProb}))}));
     function undoTarget() {
-        if (observations.length || end?.previous) {
+        if (observations.length || pass?.previous) {
             if (replay) return {text: 'to cursor', style: 'italic'};
             return {text: 'Clear spelling', label: end ? 'Clear spelling' : 'Undo spelling'};
         }
@@ -193,7 +195,8 @@ export function createOneClickEngine({spin = false,
         const request = {type: 'predict-words', left: typed,
             numBest: Math.max(keys.num_best_fetch, fixedCount ?? 0), numPrefix: keys.num_prefix_fetch, config: 'nomon'};
         if (cycle) {
-            for (const {spin, rows} of cycle.begin(observations, restoreWord)) {
+            const evidence = spinx ? pass.fullWord(observations) : observations;
+            for (const {spin, rows} of cycle.begin(evidence, restoreWord)) {
                 effects.push({...request, spin, distribs: formattedObservations(rows)});
             }
         } else {
@@ -244,9 +247,11 @@ export function createOneClickEngine({spin = false,
             restoreId = cycle.restoreId;
             bestWords = rankedWords.filter(w => w.type === 'best');
             // A local Restore choice is never a prediction for the text preview.
-            topWord = length ? rankedWords.reduce((top, w) => !top || w.logprob > top.logprob ? w : top, null)?.text ?? ''
+            topWord = cycle.count ? rankedWords.reduce((top, w) => !top || w.logprob > top.logprob ? w : top, null)?.text ?? ''
                 : cycle.continuations[0]?.text ?? '';
             valid = rankedWords.map(w => w.clock_id);
+            command = spinx && length ? {name: 'respell', label: 'Respell'} : null;
+            if (command) valid.push(CLOCK_IDS.command);
             if (undoHint) valid.push(CLOCK_IDS.undo);
             spaceClocks(words, valid);
             return;
@@ -341,7 +346,7 @@ export function createOneClickEngine({spin = false,
         if (command?.idle) placeWords();
     }
     // The next press is at the first position not yet repeated.
-    const repeatScores = () => end?.previous?.[observations.length];
+    const repeatScores = () => pass?.previous?.[observations.length];
     function rephaseLetters() {
         // Every menu exit restores the full alphabet at the current letter speed.
         if (letters.period !== config.period_li[rotateIndex]) {
@@ -366,7 +371,7 @@ export function createOneClickEngine({spin = false,
             phasedSeq = pressSeq;
         }
         // Always mix with a fresh prior, never with previously blended scores.
-        if (!localOnly && (cycle || (end && !end.previous)) && (prior || !last)) {
+        if (!localOnly && (cycle || end) && !pass?.previous && (prior || !last)) {
             scores = nextLetterScores(cycle?.continuations ?? end.mixed, observations.length, prior);
         }
         // Sort from natural order on every call; ties do not inherit the previous ranking.
@@ -388,12 +393,12 @@ export function createOneClickEngine({spin = false,
         const initial = !ready;
         if (initial) {
             letters = createClocks(alphabet.length, config.period_li[rotateIndex], time);
-            words = createClocks(CLOCK_IDS.undo + (end || commands.length ? 2 : 1), config.period_li[wordRotateIndex ?? rotateIndex], time);
+            words = createClocks(CLOCK_IDS.undo + (pass || commands.length ? 2 : 1), config.period_li[wordRotateIndex ?? rotateIndex], time);
             delay = calibration; scores = alphabet.map(() => 0); ready = true;
         }
         placeWords();
         // Locally ranked clocks and EOW repeat clocks started moving at the press.
-        if (initial || (!localOnly && !end?.previous)) rephaseLetters();
+        if (initial || (!localOnly && !pass?.previous)) rephaseLetters();
     }
     function responseCompleted(time) {
         // Only old recordings wait for a second response at initialization.
@@ -421,6 +426,7 @@ export function createOneClickEngine({spin = false,
         };
         return copy({ready, ...(end && {eow: end.snapshot()}), ...(cycle && {spin: {revision: cycle.revision,
             search: cycle.search, completions: cycle.completions, complete: cycle.complete, uniform_weight: uniformWeight,
+            ...(spinx && {repeat_length: pass.repeatLength, at_limit: observations.length >= MAX_SPIN_WORD_LENGTH}),
             ...(cycle.restoreId !== null && {restore_id: cycle.restoreId})}}),
             ...(restoreId !== null && {restore_id: restoreId}),
             layout_revision: layoutRevision, typed, typed_versions: history, observations, formatted_observations: formattedObservations(),
@@ -494,6 +500,7 @@ export function createOneClickEngine({spin = false,
             }
             case 'space': {
                 if (!ready || end?.view === 'waiting') break;
+                if (spinx && observations.length >= MAX_SPIN_WORD_LENGTH) break;
                 // Tap/hold classification can span many frames, including a wrap
                 // through noon. Score the original frame without rewinding the UI.
                 const frame = event.pressFrame ?? letters;
@@ -510,10 +517,10 @@ export function createOneClickEngine({spin = false,
                         row[i] = Math.log((1 - uniformWeight) * Math.exp(row[i]) + floor);
                     }
                 }
-                if (end) observations = end.append(observations, row);
+                if (pass) observations = pass.append(observations, row);
                 else observations.push(row);
                 requestWords();
-                if (localOnly || end?.previous) rephaseLetters();
+                if (localOnly || pass?.previous) rephaseLetters();
                 break;
             }
             case 'enter': {
@@ -525,10 +532,20 @@ export function createOneClickEngine({spin = false,
                 dismissIdle();
                 if (winner === CLOCK_IDS.command) {
                     lastSelection.command = selectedCommand.name;
+                    if (spinx) {
+                        // The evidence hasn't changed. Keep the current predictions
+                        // selectable without a round trip or a timing-model update.
+                        pass.restart(pass.fullWord(observations));
+                        observations = [];
+                        spellingRevision++;
+                        placeWords();
+                        rephaseLetters();
+                        break;
+                    }
                     if (end) {openMenu(); break;}
                     if (selectedCommand.always || selectedCommand.preserveInput) break;
                 } else if (winner === CLOCK_IDS.undo) {
-                    if (!observations.length && history.length) {
+                    if (!observations.length && !pass?.previous && history.length) {
                         deleted = undoWord();
                     }
                 } else {
@@ -537,7 +554,7 @@ export function createOneClickEngine({spin = false,
                     history.push(typed); typed += committed + ' '; delay.update(location);
                 }
                 observations = [];
-                end?.restart();
+                pass?.restart();
                 requestWords(deleted);
                 if (end) {placeWords(); rephaseLetters();}
                 else if (localOnly) rephaseLetters();
@@ -557,7 +574,7 @@ export function createOneClickEngine({spin = false,
                 rotateIndex = event.index;
                 if (end?.view === 'menu') break;
                 if (ready) letters = createClocks(alphabet.length, config.period_li[rotateIndex], letters.latest_time);
-                if (ready && (localOnly || end?.previous || ((end || cycle) && wordComplete))) rephaseLetters();
+                if (ready && (localOnly || pass?.previous || ((end || cycle) && wordComplete))) rephaseLetters();
                 break;
             case 'word-clock-reflow':
                 if (ready && (end || cycle)) layoutRevision++;

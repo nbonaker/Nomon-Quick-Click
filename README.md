@@ -12,7 +12,7 @@ Open [the OneClick keyboard](http://127.0.0.1:8000/html/oneclick.html). The brow
 
 Every QuickClick layout and predictive row-column scanning (RCS) use a beam of 8 and a limit of 320 active hypotheses for every TextSlinger word search. These settings control how many alternatives the search explores. The candidate limit (`nbest`) controls how many results the server returns.
 
-Outside Spin, the main word request uses the current word’s click likelihoods, a 0.5 mixture, up to 200 candidates and zero insertion and deletion probabilities. In the default layout, exact-length words appear in Finish the word and longer words appear under the next letter. Committing or undoing refreshes predictions for the resulting text.
+Outside Spin and SpinX, the main word request uses the current word’s click likelihoods, a 0.5 mixture, up to 200 candidates and zero insertion and deletion probabilities. In the default layout, exact-length words appear in Finish the word and longer words appear under the next letter. Committing or undoing refreshes predictions for the resulting text.
 
 Set `?words=2` or `?words=3` to allow that many predictions in each letter box. The default is one, including when the value is invalid. The keyboard displays the top three eligible completions across the grid. In multi-word mode, each displayed completion has its own Enter clock to the right of the letter clock, or below it in narrow boxes. Combine options with `&`, for example `?model=ngram&words=2`. Experiment reports record the setting in `words_per_letter`.
 
@@ -34,7 +34,7 @@ Experiment reports set `words_per_letter` to `null` for all three ranked layouts
 
 ### Predictions on the left
 
-Add `&predictionPosition=left` to Top, Top5, Top6, Likely, EOW or Spin. Try [Spin with tap and hold](http://127.0.0.1:8000/html/oneclick.html?layout=spin&switches=1&mode=hold&predictionPosition=left) or [EOW with two switches](http://127.0.0.1:8000/html/oneclick.html?layout=eow&predictionPosition=left). The option works with all switch modes. Omit it or use `predictionPosition=top` to return to the default. Original keeps its predictions in the letter boxes.
+Add `&predictionPosition=left` to Top, Top5, Top6, Likely, EOW, Spin or SpinX. Try [Spin with tap and hold](http://127.0.0.1:8000/html/oneclick.html?layout=spin&switches=1&mode=hold&predictionPosition=left) or [EOW with two switches](http://127.0.0.1:8000/html/oneclick.html?layout=eow&predictionPosition=left). The option works with all switch modes. Omit it or use `predictionPosition=top` to return to the default. Original keeps its predictions in the letter boxes.
 
 Read predictions from top to bottom. Likely uses a second column for lists longer than nine choices, counting the quoted spelling. The letter grid stays fixed as choices change. In the EOW menu, word choices appear on the left and actions on the right. Placement leaves prediction ranking, clock speeds and selection timing unchanged. Human trial reports record `prediction_position` as `left`, `top` or `inline`.
 
@@ -63,7 +63,7 @@ If the word is already in the main predictions, it keeps its position. Otherwise
 | Original and Top | If the first letter already has its maximum number of predictions, replace the lowest-ranked one for that letter. Otherwise, replace the lowest-ranked completion overall when all three slots are full. |
 | Top5, Top6 and Likely | Use the last available word-start slot. The limits are five, three and the configured count, respectively. |
 | EOW | Use one of the three main slots. The displaced prediction moves to the front of More. Its preview and menu both exclude the restored word. |
-| Spin | Use the fourth slot. |
+| Spin and SpinX | Use the fourth slot. |
 
 Starting a spelling or selecting another word dismisses Restore. Another deletion offers the latest word removed. Clearing unfinished spelling never offers Restore. It needs no extra recognition request.
 
@@ -73,13 +73,13 @@ All QuickClick layouts default to Local Hybrid (`letterModel=hybrid`). It combin
 
 During ordinary spelling, all layouts immediately place the letter hands after each letter press, word selection or Undo. The most likely letter keeps the first phase. The rest shuffle within probability ranks 2–4, 5–8, 9–16 and 17–27. The hands keep rotating when word predictions arrive.
 
-Only Spin considers where you might have started spelling the word again. After `catc`, for instance, the three-letter interpretation uses your earlier press for **a** to predict the next letter. Original, Top, Top5, Top6 and Likely treat all pending presses as one spelling. EOW does the same until you select **Spell again**. During a repeat, EOW places the letters in the order suggested by your earlier presses at each position, without shuffling.
+Only Spin infers where you might have started spelling the word again. After `catc`, for instance, Spin’s three-letter interpretation uses your earlier press for **a** to predict the next letter. SpinX waits for you to select **Respell** before using the earlier timing for each repeated letter. Original, Top, Top5, Top6 and Likely treat all pending presses as one spelling. EOW does the same until you select **Spell again**. During a repeat, EOW places the letters in the order suggested by your earlier presses at each position, without shuffling.
 
 To restore the previous letter placement in Original, Top, Top5, Top6 or Likely, add `letterModel=bigram` to the URL. For example, compare [Likely with Hybrid](https://quickclick.imagineville.org/?layout=likely&words=3) and [Likely with bigram](https://quickclick.imagineville.org/?layout=likely&words=3&letterModel=bigram). Bigram uses the last press and `letterModel=trigram` uses the last two. Both options work on every layout and skip the word list. The letter model controls clock placement independently of the word predictor selected with `model` or `api`. Experiment reports record the choice in `letter_model`.
 
-To inspect Spin’s predictions, open [Spin with letter ranks](https://quickclick.imagineville.org/?layout=spin&letterRanks=1). After each letter press, badges **1**, **2** and **3** mark the most likely next letters in probability order before shuffling. They update on the next letter press and clear on word selection or Undo. With `letterPhase=blend`, the badges wait for the new word predictions. Omit `letterRanks=1` to hide them.
+Both Spin and SpinX support `letterRanks=1`. To inspect Spin’s predictions, open [Spin with letter ranks](https://quickclick.imagineville.org/?layout=spin&letterRanks=1). After each letter press, badges **1**, **2** and **3** mark the most likely next letters in probability order before shuffling. They update on the next letter press and clear on word selection or Undo. With `letterPhase=blend`, the badges wait for the new word predictions. Omit `letterRanks=1` to hide them.
 
-Spin defaults to `letterPhase=shuffle`. Set `letterPhase=blend` in Spin or choose `letterModel=bigram` or `letterModel=trigram` in EOW to wait for word predictions during ordinary spelling. These options rank letters using 90% word continuations and 10% local probabilities. With no usable continuation the local model supplies the whole ranking.
+Spin and SpinX default to `letterPhase=shuffle`. Set `letterPhase=blend` in either layout or choose `letterModel=bigram` or `letterModel=trigram` in EOW to wait for word predictions during ordinary spelling. These options rank letters using 90% word continuations and 10% local probabilities. With no usable continuation the local model supplies the whole ranking.
 
 Each browser session that shuffles letters gets a fresh seed. To reproduce the permutations, specify `phaseSeed` in the URL. If omitted, QuickClick uses `seed` when supplied. Experiment reports record the shuffle seed in `phase_seed`.
 
@@ -89,9 +89,9 @@ See [local letter models](js/oneclick/engine/README.md#local-letter-models) for 
 
 Use `uniformWeight` on any QuickClick layout in every switch mode. For example, [Likely with 1% uniform weight](https://quickclick.imagineville.org/?layout=likely&words=3&uniformWeight=0.01) scores each letter press with 99% of the learned Gaussian timing model and 1% uniform probability over the rotation. This limits the effect of a very early or late press. It applies before combining repeated spellings. Enter and menu selections are unchanged.
 
-Use a fraction from 0 to 1. Zero uses Gaussian timing alone. At 1, all letters receive equal likelihood. Missing, empty or invalid values use the layout default, 0.01 for Spin and 0 elsewhere. Try [Spin with Gaussian scoring](https://quickclick.imagineville.org/?layout=spin&uniformWeight=0) or [EOW with 1% uniform weight](https://quickclick.imagineville.org/?layout=eow&uniformWeight=0.01).
+Use a fraction from 0 to 1. Zero uses Gaussian timing alone. At 1, all letters receive equal likelihood. Missing, empty or invalid values use the layout default, 0.01 for Spin and SpinX and 0 elsewhere. Try [Spin with Gaussian scoring](https://quickclick.imagineville.org/?layout=spin&uniformWeight=0) or [EOW with 1% uniform weight](https://quickclick.imagineville.org/?layout=eow&uniformWeight=0.01).
 
-Reports record the effective value in `uniform_weight`. Spin also keeps `spin_uniform_weight` and accepts the previous `spinUniformWeight` option when `uniformWeight` is absent.
+Reports record the effective value in `uniform_weight`. Spin and SpinX also keep `spin_uniform_weight` and accept the previous `spinUniformWeight` option when `uniformWeight` is absent.
 
 ### Spin
 
@@ -104,6 +104,14 @@ Spin supports words up to **24 characters**. This limits the word length, while 
 The default `spinSearch=top2-half` sends at most five parallel requests per letter press. Through press 24, the mixed search uses the original spelling with equal autocomplete and complete-input priors and requests up to 200 candidates. For N presses, Spin also searches the two shorter word lengths that best fit the press timings, plus N/2 and N/3 when integral. For each distinct shorter length, Spin combines all presses and requests up to seven complete words. After press 24, Spin sends only combined searches of at most 24 positions. For example, 42 presses can still describe three spellings of a 14-character word. Use `spinSearch=all` to search every supported length or `spinSearch=three` for all lengths consistent with up to three passes. See the [engine guide](js/oneclick/engine/README.md#spin) for the other options.
 
 At word start Spin makes a single autocomplete request for up to 200 words. It displays the predictions together. The latency display measures the wait for the whole set. During a search you can keep spelling. QuickClick ignores Enter until the new choices appear.
+
+### SpinX
+
+After deployment, open [QuickClick SpinX](https://quickclick.imagineville.org/?layout=spinx). If you finish spelling and your word is missing, select **Respell** with Enter. Start again from the first letter with Space. You can select a word at any time, including immediately after choosing Respell. The clock appears next to **Undo spelling** after the first letter of each pass.
+
+For example, after `cat`, choose **Respell** and press **c** again. SpinX combines both presses for **c** and keeps the original **a** and **t**. The next prediction uses all three positions. You can repeat this as many times as needed. If you go beyond the original length, SpinX uses only the new pass. **Undo spelling** clears all passes and leaves committed words alone.
+
+SpinX uses Spin’s default speeds (2 and 3), prediction counts, 1% uniform weight and 24-letter limit per pass. It accepts `spinCompletions` and `spinComplete`. It sends one mixed request per letter and none for Respell. The explicit restart makes `spinSearch` unnecessary, so SpinX ignores that option.
 
 ### End of word
 
@@ -130,7 +138,7 @@ For [combined Bonaker timing](https://quickclick.imagineville.org/?layout=eow&sw
 
 Choose **Spell again** if you pressed once for each intended letter and want to give QuickClick more timing information. Start again with the first letter. Before each repeated press, QuickClick uses your timing at that position on the previous pass to spread the most likely letter clocks apart. The letters stay in place and keep their usual speed. Word predictions can update without interrupting the rotation.
 
-After each press, QuickClick adds the letter log likelihoods from the two passes at that position and applies the language model once to the prefix spelled so far. You can select a prediction at any time.
+After each press, EOW adds the letter log likelihoods from the two passes at that position and applies the language model once to the prefix spelled so far. For example, after `cat`, **Spell again** and another **c**, EOW searches with the combined **c** alone. [SpinX](#spinx) also supplies the previous **a** and **t**. You can select a prediction at any time.
 
 If you type more letters than on the previous pass, the two spellings may be out of alignment. On the first extra press, QuickClick discards the entire previous pass and uses only the new spelling for predictions and the quoted literal. If you know you skipped or inserted a letter, use **Undo** to start fresh.
 
@@ -142,7 +150,7 @@ With alternating focus, word choices have focus first inside the menu when avail
 
 Use [Likely with three predictions at speeds 2 and 5](http://127.0.0.1:8000/html/oneclick.html?layout=likely&words=3&switches=2&letterSpeed=2&wordSpeed=5) to try the two-switch experiment settings. Space selects letters (4.92 seconds per rotation). Enter selects predictions, the literal, Undo or Settings (3.64 seconds per rotation).
 
-All layouts accept `letterSpeed` and `wordSpeed` in every switch mode. Use integers from 1 to 20. Higher values turn faster. The toolbar always shows both speeds. Omitted or invalid speeds fall back independently to 2 for letters and 3 for words in Spin, or 5 for both in other layouts.
+All layouts accept `letterSpeed` and `wordSpeed` in every switch mode. Use integers from 1 to 20. Higher values turn faster. The toolbar always shows both speeds. Omitted or invalid speeds fall back independently to 2 for letters and 3 for words in Spin and SpinX, or 5 for both in other layouts.
 
 The toolbar updates the URL as you adjust each speed. In Settings, select **Done** to keep the changes or rest for 20 seconds to cancel. Human trials record the starting speeds as `initial_speed_index` and `initial_word_speed_index`, and each action records `speed_index` and `word_speed_index`.
 
@@ -173,12 +181,12 @@ Add `switches=1` to any layout. Try [Likely with three predictions](http://127.0
 
 ##### Timing the two groups
 
-Each group gets 1½ rotations of focus by default. Spin starts at speeds 2 and 3. Other layouts start both groups at speed 5 (5.48 seconds of focus each). Over the active group's last quarter-turn, its clocks fade toward grey as the other group's clocks brighten. The noon targets switch instantly when Space changes groups. Both groups keep turning at their own speeds. For windows shorter than a quarter-turn, the fade lasts the whole window. The keyboard keeps old predictions grey until the new ones arrive.
+Each group gets 1½ rotations of focus by default. Spin and SpinX start at speeds 2 and 3. Other layouts start both groups at speed 5 (5.48 seconds of focus each). Over the active group's last quarter-turn, its clocks fade toward grey as the other group's clocks brighten. The noon targets switch instantly when Space changes groups. Both groups keep turning at their own speeds. For windows shorter than a quarter-turn, the fade lasts the whole window. The keyboard keeps old predictions grey until the new ones arrive.
 
 | URL parameter | Default | Effect |
 | --- | ---: | --- |
-| `letterSpeed` | 2 in Spin, otherwise 5 | Letter clock speed, from 1 to 20 |
-| `wordSpeed` | 3 in Spin, otherwise 5 | Speed of predictions, literal, Undo, Settings entry and all EOW menu clocks, from 1 to 20 |
+| `letterSpeed` | 2 in Spin and SpinX, otherwise 5 | Letter clock speed, from 1 to 20 |
+| `wordSpeed` | 3 in Spin and SpinX, otherwise 5 | Speed of predictions, literal, Undo, Settings entry and all EOW menu clocks, from 1 to 20 |
 | `letterRotations` | 1.5 | Number of letter turns before switching to words |
 | `wordRotations` | 1.5 | Number of word turns before switching back to letters |
 
@@ -188,7 +196,7 @@ Try [Likely with faster words and extra time for letters](http://127.0.0.1:8000/
 
 ##### Opening Settings with Space
 
-In EOW, open **More** or **End of word** and select **Settings** when the action clocks are active. Spin has no Settings clock. In the other layouts with Settings, let a full word window pass without pressing Space. When focus returns to letters, **Settings** appears in grey even if Undo is hidden. The keyboard redistributes the word clocks while they are inactive. The next time the word targets turn orange, press Space at noon on Settings. It stays available on subsequent word windows until you press Space.
+In EOW, open **More** or **End of word** and select **Settings** when the action clocks are active. Spin and SpinX have no Settings clock. In the other layouts with Settings, let a full word window pass without pressing Space. When focus returns to letters, **Settings** appears in grey even if Undo is hidden. The keyboard redistributes the word clocks while they are inactive. The next time the word targets turn orange, press Space at noon on Settings. It stays available on subsequent word windows until you press Space.
 
 If the prediction service returns no words and there is nothing to undo, focus stays on letters. Layouts with an idle Settings clock offer it after 10 seconds without a press.
 
@@ -246,7 +254,7 @@ node scripts/simulate-phrase.mjs --reference "cat dog" --model subword --retries
 
 The driver waits for each word response and selects the reference word as soon as it appears. A matching prediction takes priority (`target-prediction`). If only **As typed** matches, the driver aims Enter at that clock immediately (`target-literal`), even when a different whole word is available or the retry budget is zero. Both selections use the usual clock timing and Enter noise.
 
-The default allows **three spelling attempts per word**. A pass starts with its first letter. Choosing a prediction at word start uses zero attempts. Set `--retries N` to allow up to N additional passes, including zero. When the full spelling has no match, the driver clears it with Undo, uses Spell again in EOW, or continues from the first letter in Spin.
+The default allows **three spelling attempts per word**. A pass starts with its first letter. Choosing a prediction at word start uses zero attempts. Set `--retries N` to allow up to N additional passes, including zero. When the full spelling has no match, the driver clears it with Undo, uses Spell again in EOW, selects Respell in SpinX, or continues from the first letter in Spin.
 
 If the driver selects a wrong word while another pass is available, it tries to undo that word. Each correction costs a separately timed press with fresh noise. If the driver misses Undo three times in a row, it keeps the text exactly as entered, records `undo-limit`, and advances to the next target with the current calibration. A successful Undo resets the count. Opening the EOW menu between Undo selections does not count as another attempt. The final word error calculation includes every added or missing word.
 

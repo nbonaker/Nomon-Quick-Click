@@ -33,8 +33,8 @@ export async function checkSpin(browser, origin, mockTextSlinger, aimAt) {
         await page.keyboard.press('Enter');
         await ready();
     };
-    const open = async (query = '') => {
-        await page.goto(origin + '/html/oneclick.html?layout=spin' + query);
+    const open = async (query = '', layout = 'spin') => {
+        await page.goto(origin + '/html/oneclick.html?layout=' + layout + query);
         await page.evaluate(async () => {
             const mod = await import(document.getElementById('quickclick-module').src);
             clearInterval(mod.animationTimer);
@@ -238,6 +238,38 @@ export async function checkSpin(browser, origin, mockTextSlinger, aimAt) {
     assert.deepEqual((await state()).letters.phases,initial);
     await open('&phaseSeed=17&uniformWeight=');
     assert.equal((await state()).uniform_weight,0.01);
+
+    await open('&experiment=1&reference=cat&letterRanks=1&spinSearch=all', 'spinx');
+    assert.match(await page.locator('#instructions-box').textContent(), /Respell/);
+    await page.keyboard.press('Space');
+    assert.deepEqual(await active(), ['the','a','i','is']);
+    assert.equal(await page.evaluate(() => testKeyboard.settings), null);
+    const startRequests = requests.length;
+    for (let i = 0; i < 3; i++) {
+        await page.keyboard.press('Space');
+        await ready();
+    }
+    assert.deepEqual(requests.slice(startRequests).map(r => r.input_events.length), [1,2,3]);
+    const original = requests.at(-1).input_events;
+    assert.deepEqual(await active(), ['catch','cats','coffee','cat','Respell','Undo spelling']);
+    if (process.env.QC_SPINX_SCREENSHOT) await page.screenshot({path:process.env.QC_SPINX_SCREENSHOT});
+    await press(CLOCK_IDS.command);
+    assert.equal(requests.length, startRequests + 3);
+    assert.deepEqual(await active(), ['catch','cats','coffee','cat','Undo spelling']);
+    await checkRanks(true);
+    await page.keyboard.press('Space');
+    await ready();
+    assert.deepEqual(requests.at(-1).input_events.slice(1), original.slice(1));
+    assert.notDeepEqual(requests.at(-1).input_events[0], original[0]);
+    assert.equal((await state()).spin.repeat_length, 3);
+    await press(4);
+    assert.equal((await state()).typed, 'cat ');
+    const spinx = await page.evaluate(() => quickClickExperiment.report());
+    assert.deepEqual([spinx.layout,spinx.initial_speed_index,spinx.initial_word_speed_index], ['spinx',2,3]);
+    assert.equal(spinx.actions.at(-1).pass_letters_before, 1);
+    assert.equal(spinx.actions.at(-1).pending_letters_before, 3);
+    assert.equal(spinx.actions.at(-1).enter_clocks.find(c => c.id === 4).kind, 'whole_word');
+    assert.deepEqual(await active(), ['the','a','i','is','Undo “cat”']);
 
     // Legacy returns both lists on the same request for the original spelling.
     const lengths = [];

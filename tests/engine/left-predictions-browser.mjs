@@ -73,7 +73,7 @@ export async function checkLeftPredictions(browser, origin, mockTextSlinger, aim
         await page.keyboard.press('Enter');
         await ready();
     };
-    for (const layout of ['spin','eow','top','top5','top6','likely']) {
+    for (const layout of ['spin','spinx','eow','top','top5','top6','likely']) {
         await open(layout);
         const start = await check();
         assert.equal(start.labels[0], 'the');
@@ -90,6 +90,11 @@ export async function checkLeftPredictions(browser, origin, mockTextSlinger, aim
         await ready();
         assert.deepEqual((await check()).positions, start.positions);
         await screenshot(layout + '-typing');
+        if (layout === 'spinx') {
+            assert.deepEqual((await check()).labels.slice(-2), ['Respell','Undo spelling']);
+            await word(CLOCK_IDS.command);
+            assert.equal((await check()).labels.at(-1), 'Undo spelling');
+        }
         if (layout === 'eow') {
             await word(CLOCK_IDS.command);
             await page.waitForFunction(() => testKeyboard.engine_snapshot.eow.view === 'menu');

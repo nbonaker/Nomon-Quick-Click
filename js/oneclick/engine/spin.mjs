@@ -13,6 +13,7 @@ function fold(rows, length) {
 }
 
 const wordStartSlots = 4;
+export const isSpinLayout = layout => layout === 'spin' || layout === 'spinx';
 // Limit the hypothesized word, never the number of observed presses.
 export const MAX_SPIN_WORD_LENGTH = 24;
 export const spinDefaults = Object.freeze({
@@ -75,14 +76,14 @@ export class Spin {
     continuations = [];
     restoreId = null;
 
-    constructor(completions = spinDefaults.completions, complete = spinDefaults.complete, search = spinDefaults.search) {
-        if (!spinSearches.includes(search)) throw new RangeError('Invalid spinSearch');
+    constructor(completions = spinDefaults.completions, complete = spinDefaults.complete, search = spinDefaults.search, explicit = false) {
+        if (!explicit && !spinSearches.includes(search)) throw new RangeError('Invalid spinSearch');
         for (const count of [completions, complete]) {
             if (!Number.isInteger(count) || count < 1 || count > 4) throw new RangeError('Invalid Spin count');
         }
         this.completions = completions;
         this.complete = complete;
-        this.search = search;
+        this.search = explicit ? 'explicit' : search;
     }
 
     begin(rows, restoreWord = null) {
@@ -92,7 +93,8 @@ export class Spin {
         this.restoreId = null;
         this.replies = new Map();
         this.continuations = [];
-        this.lengths = shorterLengths(rows, this.search);
+        // SpinX already aligned the rows. Never infer another restart.
+        this.lengths = this.search === 'explicit' ? [] : shorterLengths(rows, this.search);
         if (this.count <= MAX_SPIN_WORD_LENGTH) this.lengths.unshift(0);
         // Restricted search modes can run out of lengths after many passes.
         // Keep a folded search so the revision can finish and Undo stays usable.

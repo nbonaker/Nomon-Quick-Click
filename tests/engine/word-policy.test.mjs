@@ -151,6 +151,34 @@ test('clearing a last spelling by mistake records an omission without an extra p
     assert.equal(policy.spellings, 1);
 });
 
+test('SpinX charges only repeated letters and a mistimed final Respell grants no fourth pass', () => {
+    const {policy, press, start} = trial('an', {spinx:true});
+    start();
+    for (let attempt = 0; attempt < 3; attempt++) {
+        assert.equal(press('letter').attempt, attempt);
+        assert.equal(press('letter', undefined, ['and']).attempt, attempt);
+        if (attempt < 2) {
+            assert.equal(press('respell').done, false);
+            assert.equal(policy.spellings, attempt + 1);
+        }
+    }
+    assert.equal(press('fallback', I.command).done, false);
+    assert.equal(press('fallback').done, true);
+    assert.equal(policy.committed, 'and');
+    assert.equal(policy.spellings, 3);
+    assert.equal(policy.spins, 2);
+});
+
+test('SpinX recovers from selecting a prediction instead of Respell', () => {
+    const {policy, press, start} = trial('a', {spinx:true});
+    start();
+    press('letter', undefined, ['and']);
+    assert.equal(press('respell', 0).text, 'and ');
+    assert.equal(press('undo-commit').text, '');
+    assert.equal(press('letter').attempt, 1);
+    assert.equal(policy.spins, 0);
+});
+
 test('EOW persists through missed menu actions and charges Spell again on its first letter', () => {
     const {policy, press, start} = trial('z', {eow:true});
     start('z','a');

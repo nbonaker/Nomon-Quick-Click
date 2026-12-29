@@ -5,7 +5,7 @@
 
 import {isLikelyCount} from './engine/session.mjs';
 import {defaultLetterModel} from './engine/letter-model.mjs';
-import {spinDefaults, spinSearches} from './engine/spin.mjs';
+import {isSpinLayout, spinDefaults, spinSearches} from './engine/spin.mjs';
 
 const classic = {
     name: 'classic',
@@ -120,14 +120,15 @@ export const hand_sizes = [{name: 'small', scale: 0.8}, {name: 'medium', scale: 
 const themes = {classic, bloom, 'bloom-dark': bloom_dark};
 const params = typeof location === 'undefined' ? new URLSearchParams() : new URLSearchParams(location.search);
 const requestedLayout = params.get('layout');
-export const layout = ['top', 'top5', 'top6', 'likely', 'eow', 'spin'].includes(requestedLayout) ? requestedLayout : 'inline';
+export const spinLayout = isSpinLayout(requestedLayout);
+export const layout = spinLayout || ['top', 'top5', 'top6', 'likely', 'eow'].includes(requestedLayout) ? requestedLayout : 'inline';
 const requestedModel = params.get('letterModel');
 export const letterModel = ['bigram', 'trigram', 'hybrid'].includes(requestedModel) ? requestedModel : defaultLetterModel;
 export const wordSpeedLabel = layout === 'eow' ? 'Word & menu speed' : 'Word speed';
 export const topLayout = layout !== 'inline';
 // Placement only affects layouts with a separate prediction area.
 export const predictionPosition = !topLayout ? 'inline' : params.get('predictionPosition') === 'left' ? 'left' : 'top';
-export const switchHeadings = layout === 'eow' || layout === 'spin';
+export const switchHeadings = layout === 'eow' || spinLayout;
 export const holdMode = params.get('switches') === '1' && params.get('mode') === 'hold';
 const search = params.get('spinSearch');
 export const spinSearch = spinSearches.includes(search) ? search : spinDefaults.search;

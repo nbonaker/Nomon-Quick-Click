@@ -41,11 +41,11 @@ The [TextSlinger transport](../textslinger-transport.mjs) sets `word_config: {be
 
 ## Letter click scoring
 
-Every QuickClick layout accepts `uniformWeight` in the browser URL and engine configuration. Pass a finite fraction in [0, 1]. The default is 0.01 for Spin and 0 elsewhere. Invalid URL values use the layout default. Invalid engine values throw a range error. The historical replay mode always uses the original Gaussian observations.
+Every QuickClick layout accepts `uniformWeight` in the browser URL and engine configuration. Pass a finite fraction in [0, 1]. The default is 0.01 for Spin and SpinX and 0 elsewhere. Invalid URL values use the layout default. Invalid engine values throw a range error. The historical replay mode always uses the original Gaussian observations.
 
 For Gaussian log density `g`, weight `w` and the letter rotation period `T` in seconds at that press, the engine stores `log((1 - w) * exp(g) + w / T)`. At zero weight it keeps the original log density exactly. Local letter ranking and word search receive the same evidence. The engine applies the mixture once per letter before EOW combines repeated passes or Spin folds the evidence. Keep TextSlinger's `uniform_mixture_probability` at zero. Enter and menu selection, timing calibration and Spin's restart prior are independent of this setting.
 
-Snapshots and trial reports expose `uniform_weight`. In Spin, `spinUniformWeight` is an alias used only when `uniformWeight` is absent. The existing `spin.uniform_weight` snapshot field and `spin_uniform_weight` report field carry the same value.
+Snapshots and trial reports expose `uniform_weight`. In Spin and SpinX, `spinUniformWeight` is an alias used only when `uniformWeight` is absent. The existing `spin.uniform_weight` snapshot field and `spin_uniform_weight` report field carry the same value.
 
 ## Local letter models
 
@@ -71,7 +71,7 @@ import {createOneClickEngine} from './index.mjs';
 const engine = createOneClickEngine({likelyCount: 3, phaseSeed: 23});
 ```
 
-The [predictor](hybrid.mjs) normalizes each timing row over the 27 characters. All layouts use step 1 for ordinary spelling. Only Spin adds steps 2 and 3 to allow an unannounced restart. Every other layout sets the restart probability to zero. EOW handles **Spell again** explicitly.
+The [predictor](hybrid.mjs) normalizes each timing row over the 27 characters. All layouts use step 1 for ordinary spelling. Only Spin adds steps 2 and 3 to allow an unannounced restart. Every other layout sets the restart probability to zero. EOW and SpinX use explicit restarts.
 
 1. **Ordinary spelling.** For a prefix of length N, each dictionary word longer than N contributes its frequency times the product of the N letter likelihoods. Sum by the next letter using a prefix tree. The word model starts at 9 to 1 odds against the local trigram. Adjust those odds by the relative support for the clicks under each model. The word calculation conditions on a word longer than N. The character calculation uses the product of successive trigram predictions of the observed clicks. When no dictionary support remains, the trigram supplies the ordinary forecast.
 2. **Possible repetitions.** After each click, allocate 5% of the remaining ordinary spelling weight to a new hypothesis that the next press will start another pass. A length L predicts position N modulo L. Its prediction is the normalized product of every previous timing row at that position. The first repeated letter can therefore use the very first press, even for an unknown word. Once a hypothesis starts repeating, it keeps that length across all subsequent passes.
@@ -145,17 +145,25 @@ The optional `spinSearch` controls which shorter lengths are requested. The defa
 
 The engine waits for one reply per requested length and ignores stale revisions and duplicate replies. Space supersedes the batch. Enter is ignored until the current batch finishes. At a word boundary clocks 0–3 show next words. During spelling `spinCompletions` clocks starting at 0 show completions, followed by `spinComplete` clocks for complete words. Both counts accept 1–4. The default split places completions at clocks 0–3 and a complete word at clock 4. Missing candidates leave empty slots. Undo clears the pending presses or removes the last committed word. Neither the literal nor the command clock is active.
 
+## SpinX
+
+Pass `{spinx: true}` to use Spin’s speeds, scoring and prediction slots with an explicit restart. Each Space produces one Spin mixed request (length zero). Return the same `spin` tag as for Spin. The engine uses no implicit restarts for letter ranking or word recognition. The snapshot has `spin.search === 'explicit'`.
+
+After a letter, the Enter group includes **Respell** at `CLOCK_IDS.command`. Selecting it sets `last_selection.command` to `'respell'`. It saves the aligned word, clears the current pass, and repositions the letter clocks using the saved evidence for the first position. It keeps the predictions, calibration and committed text unchanged. There is no request until the next letter. Undo clears all passes, including immediately after Respell.
+
+During a repeat, `observations` contains the combined prefix of the current pass. The request also includes every unrepeated position from the saved word. Each press adds its log likelihoods at one position. A further Respell keeps all positions, even after a partial pass. When the length exceeds `spin.repeat_length`, the engine discards the old alignment and uses only the current pass. At 24 letters `spin.at_limit` is true and another pass requires Respell.
+
 ## Restore after a word deletion
 
 Use `snapshot.undo_hint.label` to draw the action, for example **Undo “Coffee”**, **Undo spelling**, or **Clear spelling** in the EOW menu. The hint is null when there is no Undo target. The logical action stays `Undo` in trial data.
 
-Undo is available only while there is a pending spelling, a saved EOW pass or a committed word. On an empty keyboard the remaining choices share the full turn. The Undo ID stays reserved, so use each clock's `active` flag to determine visibility. If there are no predictions or commands, the Enter group can be empty. Historical `letterModel: 'replay'` traces keep their original clock spacing.
+Undo is available only while there is a pending spelling, a saved EOW or SpinX pass or a committed word. On an empty keyboard the remaining choices share the full turn. The Undo ID stays reserved, so use each clock's `active` flag to determine visibility. If there are no predictions or commands, the Enter group can be empty. Historical `letterModel: 'replay'` traces keep their original clock spacing.
 
 When Undo deletes a committed word, the next word-start response makes `snapshot.restore_id` available on every layout. Check for a defined ID because 0 is valid. Spin also retains `snapshot.spin.restore_id`. Select the clock through the usual Enter event. Its engine label contains the exact deleted text. The browser adds **↶** in Original or **Restore “…”** elsewhere, and records the choice as `kind: 'restore'` in the active menu.
 
 A case-insensitive match in the visible predictions keeps its clock. Otherwise the engine reserves space within the word-start limit, respecting the per-letter cap in Original and Top. The EOW display moves the displaced choice into More and removes duplicate copies of the deleted word. Go back preserves the offer. Restore has no effect on the mixed search scores, letter model or text preview.
 
-A new letter or commit clears the offer. Undo during an unfinished spelling, including an EOW repeat, clears the spelling without creating a new offer. A subsequent word deletion replaces the previous offer. Restore uses the usual word refresh and trains the click model as a word commit.
+A new letter or commit clears the offer. Undo during an unfinished spelling, including an EOW or SpinX repeat, clears the spelling without creating a new offer. A subsequent word deletion replaces the previous offer. Restore uses the usual word refresh and trains the click model as a word commit.
 
 ## Events and results
 
@@ -186,7 +194,7 @@ Effects are data, not automatically executed operations:
 
 `prediction-transport.mjs` maps these effects to TextSlinger WebSocket requests or the selected legacy HTTP endpoints. It delivers response events back to `Keyboard`, which supplies timestamps and dispatches them. URLs and HTTP stay outside the engine. Predictors provide likelihoods with the existing field names: `logProb` for characters/observations and `logprob` for word candidates.
 
-Original, Top, Top5, Top6 and Likely include `wordRevision` on each request. Copy it to the corresponding `prediction-response` event. Superseded and duplicate tagged replies are ignored. Untagged replies remain supported for synchronous callers that guarantee ordering. EOW and Spin retain their own revision fields.
+Original, Top, Top5, Top6 and Likely include `wordRevision` on each request. Copy it to the corresponding `prediction-response` event. Superseded and duplicate tagged replies are ignored. Untagged replies remain supported for synchronous callers that guarantee ordering. EOW, Spin and SpinX retain their own revision fields.
 
 ## Snapshot contract
 

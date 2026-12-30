@@ -2,8 +2,8 @@
 // selection policies. Use a fresh engine per phrase, with block calibration as
 // appropriate. The caller owns the prediction cache, timing samples and cost.
 import assert from 'node:assert/strict';
-import {CLOCK_IDS as I} from '../../js/oneclick/engine/index.mjs';
-import {DEFAULT_RETRIES,RETRY_POLICY,WordPolicy} from '../../scripts/word-policy.mjs';
+import {CLOCK_IDS as I} from '../js/oneclick/engine/index.mjs';
+import {DEFAULT_RETRIES,RETRY_POLICY,WordPolicy} from '../scripts/word-policy.mjs';
 const calibration=({mu,sigma2,n_samples})=>({mu,sigma2,n_samples});
 
 function aim(engine,s,group,id,offset){

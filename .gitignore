@@ -5,17 +5,8 @@ test-results/
 __pycache__/
 /history/quick_click_codex_*.md
 
-# Keep the shared simulator, data preparation and tests. Historical sweeps
-# and machine-specific experiment launchers stay local.
-/experiments/*
-!/experiments/optimize/
-!/experiments/nomon-noise/
-/experiments/nomon-noise/*
-!/experiments/nomon-noise/quickclick-trial.mjs
-!/experiments/nomon-noise/quickclick-users.json
-!/experiments/bonaker-night/
-/experiments/bonaker-night/*
-!/experiments/bonaker-night/draws.mjs
+# Historical sweeps stay local. The maintained runner lives in simulation/.
+/experiments/
 
 # Local study inputs and reports
 /9nx48-osfstorage-archive.zip

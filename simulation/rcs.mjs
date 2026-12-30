@@ -1,9 +1,9 @@
 // Use the live scan order, prefix edits, Undo history and timer in a headless keyboard.
 import assert from 'node:assert/strict';
-import * as config from '../../js/rowcol/config.js';
-import {textLayout} from '../../js/rowcol/kconfig.js';
-import {Keyboard} from '../../js/rowcol/rowcol.js';
-import {DEFAULT_RETRIES, MAX_UNDO_MISSES, RETRY_POLICY, UnresolvedWordError} from '../../scripts/word-policy.mjs';
+import * as config from '../js/rowcol/config.js';
+import {textLayout} from '../js/rowcol/kconfig.js';
+import {Keyboard} from '../js/rowcol/rowcol.js';
+import {DEFAULT_RETRIES, MAX_UNDO_MISSES, RETRY_POLICY, UnresolvedWordError} from '../scripts/word-policy.mjs';
 
 const noop=()=>{},sink={push:noop};
 const layouts=Array.from({length:8},(_,n)=>textLayout(n||1));

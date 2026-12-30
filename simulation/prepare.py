@@ -9,8 +9,9 @@ import re
 import tempfile
 import zipfile
 
-ROOT = Path(__file__).resolve().parents[2]
-USERS = json.loads((ROOT / "experiments/nomon-noise/quickclick-users.json").read_text())
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent
+USERS = json.loads((HERE / "profiles.json").read_text())
 OUTPUT = ROOT / "test-results/layout-optimization/inputs.json"
 
 
@@ -145,7 +146,7 @@ def main():
     args = parser.parse_args()
     for path in (args.phrases, args.osf):
         if not path.is_file():
-            parser.error(f"Missing {path}. See experiments/optimize/README.md for inputs.")
+            parser.error(f"Missing {path}. See simulation/README.md for inputs.")
     data = build(args.phrases, args.osf)
     OUTPUT.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.NamedTemporaryFile("w", dir=OUTPUT.parent, delete=False) as f:

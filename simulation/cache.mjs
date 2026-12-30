@@ -5,8 +5,8 @@ import {existsSync} from 'node:fs';
 import {randomUUID} from 'node:crypto';
 import {deflateRawSync, inflateRawSync} from 'node:zlib';
 import {setTimeout as sleep} from 'node:timers/promises';
-import {PredictionClient} from '../../js/oneclick/vendor/textslinger/client.mjs';
-import {wordRequest, completionRequest, wordResponse} from '../../js/oneclick/textslinger-transport.mjs';
+import {PredictionClient} from '../js/oneclick/vendor/textslinger/client.mjs';
+import {wordRequest, completionRequest, wordResponse} from '../js/oneclick/textslinger-transport.mjs';
 import {server,ref,hash} from './input.mjs';
 
 export function payload(effect, complete=false) {
@@ -81,6 +81,7 @@ export async function connect(path,{offline=false,concurrency=8,onMiss}={}) {
     }
     function predict(effect,complete=false) {
         const p=payload(effect,complete);
+        // Keep the original cache prefix so archived predictions remain usable.
         const key=hash(['bonaker-night',ref[2],p]);
         if(pending.has(key)){stats.hits++;return pending.get(key);}
         for(const [i,index] of indexes.entries()){

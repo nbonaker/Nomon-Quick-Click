@@ -6,9 +6,9 @@ This record covers the December 2026 QuickClick and predictive RCS experiments. 
 
 ### Literal selection and unintended deletion
 
-In early zero-noise trials the simulator could miss a word it had spelled correctly. It looked for a matching word prediction and retried or chose a fallback without checking the quoted literal. The [word policy](../../scripts/word-policy.mjs) now selects a matching active prediction or literal before retrying. For example, a correctly spelled `a` is usable even when no word prediction says `a`. Spin and SpinX have no literal slot.
+In early zero-noise trials the simulator could miss a word it had spelled correctly. It looked for a matching word prediction and retried or chose a fallback without checking the quoted literal. The [word policy](../scripts/word-policy.mjs) now selects a matching active prediction or literal before retrying. For example, a correctly spelled `a` is usable even when no word prediction says `a`. Spin and SpinX have no literal slot.
 
-An accidental word-start Undo can delete an earlier word. The simulator now targets the deleted text before resuming the interrupted word, using Restore when available. A missed correction can insert another word, even the intended word in the wrong position. Each extra commit requires its own timed repair. The [word-policy tests](../../tests/engine/word-policy.test.mjs) cover chained mistakes.
+An accidental word-start Undo can delete an earlier word. The simulator now targets the deleted text before resuming the interrupted word, using Restore when available. A missed correction can insert another word, even the intended word in the wrong position. Each extra commit requires its own timed repair. The [word-policy tests](../tests/engine/word-policy.test.mjs) cover chained mistakes.
 
 ### Unusual click offsets
 
@@ -28,17 +28,17 @@ These are heuristic exclusions. We did not discard a press solely because it was
 | D | 209 | 13 | 196 |
 | F | 119 | 6 | 113 |
 
-The [sampler](../bonaker-night/draws.mjs) draws uniformly with replacement within a profile. It keeps the original record indices and draws again only when the sampled index is excluded. This preserves every unaffected paired draw. Repeated attempts at the same command get distinct draw keys.
+The [sampler](./click-sampler.mjs) draws uniformly with replacement within a profile. It keeps the original record indices and draws again only when the sampled index is excluded. This preserves every unaffected paired draw. Repeated attempts at the same command get distinct draw keys.
 
 ### Comparing Spin searches
 
 Spin adds log likelihoods for presses at the same position on successive passes. For example, six presses can represent two passes over a three-letter word. TextSlinger removes a common log scale within each request. Folding inputs changes that scale, so a ranking that works within one reply could favor the wrong word when mixed and folded replies were merged.
 
-[Spin](../../js/oneclick/engine/spin.mjs) now adds each reply's `removedEventLogScale` to each candidate exactly once before comparing lengths. The [request code](cache.mjs) checks the scale against the submitted events. All replies must arrive before ranking. Their arrival order cannot decide ties. A complete candidate must consume an integral number of passes. Nine presses allow three full passes over a three-letter word. A partial final pass can still supply a completion.
+[Spin](../js/oneclick/engine/spin.mjs) now adds each reply's `removedEventLogScale` to each candidate exactly once before comparing lengths. The [request code](cache.mjs) checks the scale against the submitted events. All replies must arrive before ranking. Their arrival order cannot decide ties. A complete candidate must consume an integral number of passes. Nine presses allow three full passes over a three-letter word. A partial final pass can still supply a completion.
 
 ### Excessively long Spin requests
 
-Repeated passes could make the ordinary search grow with the total press count and exhaust server resources. Spin now caps proposed word lengths at **24 characters**. After 24 presses, it stops sending the growing mixed request and continues folding all presses into shorter hypotheses. A second pass over a 14-letter word still contributes all 28 observations. The [Spin tests](../../tests/engine/spin.test.mjs) cover the limit and score restoration.
+Repeated passes could make the ordinary search grow with the total press count and exhaust server resources. Spin now caps proposed word lengths at **24 characters**. After 24 presses, it stops sending the growing mixed request and continues folding all presses into shorter hypotheses. A second pass over a 14-letter word still contributes all 28 observations. The [Spin tests](../tests/engine/spin.test.mjs) cover the limit and score restoration.
 
 The recovery run revisited both interrupted or skipped Spin cases and the 115 blocks previously flagged as unresolved. Previously successful blocks were also checked under the revised policy. No phrase was omitted from the final screen.
 
@@ -70,7 +70,7 @@ The corrected baseline retained 48,714 blocks byte for byte and replaced six, gi
 - **Timing.** Use the signed first-press offset in milliseconds relative to the ultimately selected clock. Do not scale by clock period or replay the remaining presses on that clock. The logs do not establish the intended target. Using Nomon timing for RCS is a proxy.
 - **Preparation.** Estimate time to acquire a different clock separately from offset filtering. There are 1,132 letter and 739 prediction transitions. For each eligible transition, readiness is modeled uniformly between the previous and selected noon crossings, with a lower bound of zero. [QuickClick](input.mjs) integrates over opportunities missed before readiness. RCS uses 16 stratified preparation draws and aims for the middle of row and column highlights.
 - **Calibration and phases.** QuickClick starts each block with mean delay 50 ms and standard deviation 120 ms. Committed words train the model. Undoing a word reverses its update. Text and Undo history reset per phrase. Calibration carries across the block. The [grid](grid.json) varies the uniform component of the click likelihood across 0%, 1% and 10%. All QuickClick families use the local Hybrid letter model.
-- **Latency.** The initial menu is ready. Each subsequent prediction refresh uses a fixed 200 ms delay, which can overlap preparation. Parallel Spin requests count as one batch. The [driver](../nomon-noise/quickclick-trial.mjs) fetches EOW's separate complete search only if needed and assumes it is ready at menu entry. Estimated WPM excludes live server load. Request counts therefore cannot predict production throughput.
+- **Latency.** The initial menu is ready. Each subsequent prediction refresh uses a fixed 200 ms delay, which can overlap preparation. Parallel Spin requests count as one batch. The [driver](./quickclick.mjs) fetches EOW's separate complete search only if needed and assumes it is ready at menu entry. Estimated WPM excludes live server load. Request counts therefore cannot predict production throughput.
 - **Recognition.** All layouts use subword search at 8/320. Ordinary QuickClick requests ask for up to 200 candidates, folded Spin and separate EOW complete searches up to seven. RCS requests the configured display count. The cache distinguishes these requests. EOW Full and SpinX retain the previously typed suffix while respelling. Standard EOW uses only the repeated prefix for recognition.
 
 When changing any of these choices, give the study a fresh name and compare matched trials. Keep the old plan, code and prediction cache with the original results.

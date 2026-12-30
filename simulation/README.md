@@ -1,6 +1,6 @@
 # QuickClick and predictive RCS simulations
 
-This runner compares two-switch QuickClick layouts with predictive row-column scanning (RCS). It exercises the [QuickClick engine](../../js/oneclick/engine/) and [RCS keyboard](../../js/rowcol/rowcol.js) in Node. It does not drive the deployed website. For the changes that affect interpretation of older results, read the [fixes and recovery record](FIXES.md).
+This runner compares two-switch QuickClick layouts with predictive row-column scanning (RCS). It exercises the [QuickClick engine](../js/oneclick/engine/) and [RCS keyboard](../js/rowcol/rowcol.js) in Node. It does not drive the deployed website. For the changes that affect interpretation of older results, read the [fixes and recovery record](FIXES.md).
 
 ## Check a fresh checkout
 
@@ -50,7 +50,7 @@ The pilot runs nine settings on two phrases per profile, with action traces. Use
 For an independent check against the December recovery pilot, compare the four reports with the [archived checksums](pilot.sha256). This check assumes the same prediction replies and default pilot settings.
 
 ```sh
-(cd test-results/layout-optimization/pilot-v1 && shasum -a 256 -c ../../../experiments/optimize/pilot.sha256)
+(cd test-results/layout-optimization/pilot-v1 && shasum -a 256 -c ../../../simulation/pilot.sha256)
 ```
 
 ## Screen and confirm settings
@@ -87,7 +87,7 @@ Use `--grid FILE` for another grid or `--ids ID1,ID2` to select specific setting
 
 ## Resume safely
 
-Each completed block is saved in a single SQLite transaction. Repeat the command with the same study name and settings to resume. An interrupted block runs again. A new plan needs a new study name if the source, inputs, configuration or trace options change. The portable runner has a different source fingerprint from the December runs. Use the corresponding frozen code and cache for historical replays.
+Each completed block is saved in a single SQLite transaction. Repeat the command with the same study name and settings to resume. An interrupted block runs again. A new plan needs a new study name if the source, inputs, configuration or trace options change. Moving the runner to `simulation/` changed its source fingerprint. Existing prediction caches still work. For studies started before the move, use the corresponding frozen code and cache to resume or replay them.
 
 Use `--concurrency N` for 1–8 simultaneous requests (default 8). With `--parallel`, CPU threads share the same request limit. An optional `--queue FILE` orders the work using a JSON array of distinct `[configurationId, profile, replicate, block]` keys. Omit the queue to finish the remaining blocks.
 

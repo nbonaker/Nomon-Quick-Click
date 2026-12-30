@@ -2,11 +2,11 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {existsSync,readFileSync} from 'node:fs';
-import {clickSampler} from '../bonaker-night/draws.mjs';
+import {clickSampler} from './click-sampler.mjs';
 
 export const hash = x => createHash('sha256').update(JSON.stringify(x)).digest('hex');
 const read = file => JSON.parse(readFileSync(new URL(file,import.meta.url),'utf8'));
-export const users=Object.freeze(read('../nomon-noise/quickclick-users.json'));
+export const users=Object.freeze(read('./profiles.json'));
 const {url,worker}=read('server.json');
 export const server=url;
 export const ref=[worker.server_version,worker.textslinger_version,worker.textslinger_code_sha256,
@@ -14,7 +14,7 @@ export const ref=[worker.server_version,worker.textslinger_version,worker.textsl
 export const recognitionMs=200;
 export const prepSamples=16;
 
-const inputFile=new URL('../../test-results/layout-optimization/inputs.json',import.meta.url);
+const inputFile=new URL('../test-results/layout-optimization/inputs.json',import.meta.url);
 export const hasInputs=existsSync(inputFile);
 const {dev,offsets,ranges,excluded}=hasInputs?read(inputFile):{};
 export const timingHash=hasInputs?hash([offsets,ranges,excluded]):null;

@@ -1,8 +1,8 @@
 # Nomon-One-Click
 
 For the QuickClick and predictive row-column scanning study, see the
-[simulation guide](experiments/optimize/README.md) and
-[experiment fixes and recovery record](experiments/optimize/FIXES.md).
+[simulation guide](simulation/README.md) and
+[experiment fixes and recovery record](simulation/FIXES.md).
 Run `npm run test:sim` or `npm run sim -- plan` with Node 26 for an offline check.
 
 ## Run locally
@@ -283,7 +283,7 @@ The report records the intended and selected clock and the sampled jitter for ea
 ## Historical experiments
 
 The Houston and Cheetah launch scripts below were specific to earlier runs and are kept locally.
-For new layout comparisons use the [shared simulator](experiments/optimize/README.md).
+For new layout comparisons use the [shared simulator](simulation/README.md).
 
 ### Houston Likely rerun with both models at 0 ms
 

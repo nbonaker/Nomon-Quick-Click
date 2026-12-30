@@ -4,14 +4,14 @@ import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {existsSync,readFileSync,readdirSync,mkdirSync} from 'node:fs';
 import {gzipSync,gunzipSync} from 'node:zlib';
-import {DEFAULT_RETRIES,RETRY_POLICY} from '../../scripts/word-policy.mjs';
+import {DEFAULT_RETRIES,RETRY_POLICY} from '../scripts/word-policy.mjs';
 import {schedule,users,timingHash,server,ref,hash,recognitionMs,prepSamples,hasInputs} from './input.mjs';
 import {generate,pilotIds,families,repeatVariants} from './design.mjs';
 import {connect} from './cache.mjs';
 import {runBlock} from './trial.mjs';
 import {report,write} from './report.mjs';
 import {blockWorker} from './parallel.mjs';
-import {MAX_SPIN_WORD_LENGTH} from '../../js/oneclick/engine/spin.mjs';
+import {MAX_SPIN_WORD_LENGTH} from '../js/oneclick/engine/spin.mjs';
 
 const {values:opts,positionals}=parseArgs({allowPositionals:true,options:{
     stage:{type:'string'}, name:{type:'string'}, grid:{type:'string'}, from:{type:'string'},
@@ -20,7 +20,7 @@ const {values:opts,positionals}=parseArgs({allowPositionals:true,options:{
     queue:{type:'string'},parallel:{type:'boolean'},help:{type:'boolean',short:'h'}
 }});
 if(opts.help){
-    console.log(`node experiments/optimize/run.mjs [plan|pilot|screen|confirm|report|verify]
+    console.log(`node simulation/run.mjs [plan|pilot|screen|confirm|report|verify]
   plan        Preview counts without sending predictions (default)
   pilot       Check all families on two development phrases per profile
   screen      Compare settings on 60 phrases and two matched seeds
@@ -57,16 +57,14 @@ assert(['pilot','screen','confirm'].includes(stage));
 if(opts.stage)assert.equal(opts.stage,stage);
 const preview=mode==='plan' && !hasInputs && stage!=='confirm';
 if(!hasInputs&&!preview){
-    console.error('Study inputs missing. Run npm run sim:prepare first. See experiments/optimize/README.md.');
+    console.error('Study inputs missing. Run npm run sim:prepare first. See simulation/README.md.');
     process.exit(1);
 }
 const dir=folder(opts.name??stage);
 const manifest=dir+'/plan.json';
-const sourceFiles=['scripts/word-policy.mjs','experiments/nomon-noise/quickclick-trial.mjs',
-    'experiments/nomon-noise/quickclick-users.json','experiments/optimize/prepare.py',
-    'experiments/bonaker-night/draws.mjs','js/oneclick/textslinger-transport.mjs',
-    'js/oneclick/vendor/textslinger/client.mjs'];
-for(const folder of ['js/oneclick/engine','js/rowcol','experiments/optimize']){
+const sourceFiles=['scripts/word-policy.mjs','simulation/profiles.json','simulation/prepare.py',
+    'js/oneclick/textslinger-transport.mjs','js/oneclick/vendor/textslinger/client.mjs'];
+for(const folder of ['js/oneclick/engine','js/rowcol','simulation']){
     for(const f of readdirSync(folder).sort())if(/\.m?js$/.test(f)&&!f.endsWith('.test.mjs'))sourceFiles.push(folder+'/'+f);
 }
 const source=hash(sourceFiles.map(path=>[path,hash(readFileSync(path,'utf8'))]));
@@ -91,7 +89,7 @@ function makePlan(){
         assert.equal(screen.version,finalists.version);
         arms=screen.arms.filter(a=>opts.ids||finalists.ids.includes(a.id));
     }else{
-        arms=generate(read(opts.grid??'experiments/optimize/grid.json'));
+        arms=generate(read(opts.grid??'simulation/grid.json'));
         if(stage==='pilot'&&!opts.ids&&!opts.grid)arms=arms.filter(a=>pilotIds.includes(a.id));
         if(opts.families||opts.ids)arms.push(...repeatVariants(arms));
     }

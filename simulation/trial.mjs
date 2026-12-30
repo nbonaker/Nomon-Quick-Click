@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
-import {createOneClickEngine} from '../../js/oneclick/engine/index.mjs';
-import {simulateQuickClickTrial} from '../nomon-noise/quickclick-trial.mjs';
-import {DEFAULT_RETRIES, RETRY_POLICY, UnresolvedWordError} from '../../scripts/word-policy.mjs';
+import {createOneClickEngine} from '../js/oneclick/engine/index.mjs';
+import {simulateQuickClickTrial} from './quickclick.mjs';
+import {DEFAULT_RETRIES, RETRY_POLICY, UnresolvedWordError} from '../scripts/word-policy.mjs';
 import {draws, cost, distance, scanTiming, prepSamples, recognitionMs, hash} from './input.mjs';
 import {simulateScan} from './rcs.mjs';
 

@@ -94,20 +94,22 @@ function phaseAngle(group, id) {
 
 /** A session with explicit input time and no host dependencies. See engine/README.md. */
 export function createOneClickEngine({spin = false, spinx = false,
-    rotateIndex = spin || spinx ? spinDefaults.letterSpeed : config.default_rotate_ind,
-    wordRotateIndex = spin || spinx ? spinDefaults.wordSpeed : undefined,
+    rotateIndex, wordRotateIndex,
     useClickOffset = keys.use_click_offset, wordsPerLetter = keys.n_pred, top5 = false, top6 = false,
     likelyCount = null, eow = false, repeat, spinSearch, spinCompletions, spinComplete,
     letterModel = defaultLetterModel, unigrams, letterPhase = null, phaseSeed = 0,
     uniformWeight, spinUniformWeight, wordPhase = null, commands = [], initialDelay} = {}) {
     const replay = letterModel === 'replay';
+    const speeds = config.defaultSpeeds(spinx ? 'spinx' : spin ? 'spin' : eow ? 'eow' : top5 ? 'top5' : 'inline');
+    if (rotateIndex === undefined) rotateIndex = replay ? config.default_rotate_ind : speeds.letterSpeed;
+    if (wordRotateIndex === undefined) wordRotateIndex = replay ? rotateIndex : speeds.wordSpeed;
     // Old Spin configurations used a layout-specific option. An explicit
     // uniformWeight, including zero, always takes precedence.
     const spinLayout = spin || spinx;
     const legacyWeight = spinLayout && uniformWeight === undefined && spinUniformWeight !== undefined;
     if (replay) uniformWeight = 0;
     else if (legacyWeight) uniformWeight = spinUniformWeight;
-    else if (uniformWeight === undefined) uniformWeight = spinLayout ? spinDefaults.uniformWeight : 0;
+    else if (uniformWeight === undefined) uniformWeight = config.defaultUniformWeight;
     if (!Number.isFinite(uniformWeight) || uniformWeight < 0 || uniformWeight > 1) {
         throw new RangeError(legacyWeight ? 'Invalid spinUniformWeight' : 'Invalid uniformWeight');
     }
@@ -128,12 +130,12 @@ export function createOneClickEngine({spin = false, spinx = false,
         if (!['shuffle', 'blend'].includes(letterPhase)) throw new RangeError('Invalid Spin letterPhase');
     }
     const cycle = spinLayout ? new Spin(spinCompletions, spinComplete, spinSearch, spinx) : null;
-    const end = eow ? new EndOfWord(repeat) : null;
+    const end = eow ? new EndOfWord(replay && repeat === undefined ? 'prefix' : repeat) : null;
     const pass = spinx ? new SpellingPass() : end;
     const fixedCount = eow ? 3 : top5 ? 5 : likelyCount;
     const ranked = fixedCount !== null || top6;
     if (!Number.isInteger(rotateIndex) || !config.period_li[rotateIndex]) throw new RangeError('Invalid rotateIndex');
-    if (wordRotateIndex !== undefined && (!Number.isInteger(wordRotateIndex) || !config.period_li[wordRotateIndex])) {
+    if (!Number.isInteger(wordRotateIndex) || !config.period_li[wordRotateIndex]) {
         throw new RangeError('Invalid wordRotateIndex');
     }
     // How many completions one letter's key may show; the clock IDs keep n_pred slots per letter either way.
@@ -394,7 +396,7 @@ export function createOneClickEngine({spin = false, spinx = false,
         const initial = !ready;
         if (initial) {
             letters = createClocks(alphabet.length, config.period_li[rotateIndex], time);
-            words = createClocks(CLOCK_IDS.undo + (pass || commands.length ? 2 : 1), config.period_li[wordRotateIndex ?? rotateIndex], time);
+            words = createClocks(CLOCK_IDS.undo + (pass || commands.length ? 2 : 1), config.period_li[wordRotateIndex], time);
             delay = calibration; scores = alphabet.map(() => 0); ready = true;
         }
         placeWords();

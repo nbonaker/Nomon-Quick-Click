@@ -1,4 +1,5 @@
 import {defaultLetterModel} from './letter-model.mjs';
+import {defaultSpeeds, defaultUniformWeight} from './config.mjs';
 
 // Length zero denotes the mixed search on the original observations. For each
 // proposed word length, fold *all* raw timing evidence onto that many slots.
@@ -17,8 +18,8 @@ export const isSpinLayout = layout => layout === 'spin' || layout === 'spinx';
 // Limit the hypothesized word, never the number of observed presses.
 export const MAX_SPIN_WORD_LENGTH = 24;
 export const spinDefaults = Object.freeze({
-    letterSpeed: 2, wordSpeed: 3, completions: 4, complete: 1, search: 'top2-half',
-    letterModel: defaultLetterModel, letterPhase: 'shuffle', uniformWeight: 0.01,
+    ...defaultSpeeds('spin'), completions: 4, complete: 1, search: 'top2-half',
+    letterModel: defaultLetterModel, letterPhase: 'shuffle', uniformWeight: defaultUniformWeight,
 });
 export {loadUnigrams as loadSpinUnigrams} from './hybrid.mjs';
 

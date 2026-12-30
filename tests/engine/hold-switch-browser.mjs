@@ -134,12 +134,12 @@ export async function checkHoldSwitch(browser, origin, mockTextSlinger, aimAt) {
     assert.equal(await page.evaluate(() => testKeyboard.settings.open), true);
     await page.evaluate(() => { testKeyboard.settings.t0 = performance.now() / 1000 - .05; });
     await page.keyboard.press('Space'); // First setting decreases letter speed.
-    assert.equal(await page.evaluate(() => testKeyboard.rotate_index), 4);
+    assert.equal(await page.evaluate(() => testKeyboard.rotate_index), 1);
     await page.keyboard.down('Space');
     await release(400);
     assert.equal(await page.evaluate(() => testKeyboard.settings.open), false);
     assert.equal(new URL(page.url()).searchParams.get('mode'), 'hold');
-    assert.equal(new URL(page.url()).searchParams.get('letterSpeed'), '4');
+    assert.equal(new URL(page.url()).searchParams.get('letterSpeed'), '1');
 
     for (const layout of ['inline','top','top5','top6']) {
         await open(layout);

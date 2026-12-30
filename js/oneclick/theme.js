@@ -145,9 +145,8 @@ const dot = base !== classic && !['hand', 'hands'].includes(params.get('clock'))
 // Likely uses one total for every prediction menu. Inline and Top use a per-letter cap.
 const wordCount = params.get('words');
 export const likelyCount = layout !== 'likely' ? null
-    : /^\d+$/.test(wordCount) && isLikelyCount(Number(wordCount)) ? Number(wordCount) : 3;
-export const wordsPerLetter = rankedLayout || (topLayout && wordCount === null) ? 3
-    : wordCount === '2' || wordCount === '3' ? Number(wordCount) : 1;
+    : /^\d+$/.test(wordCount) && isLikelyCount(Number(wordCount)) ? Number(wordCount) : 6;
+export const wordsPerLetter = !rankedLayout && (wordCount === '1' || wordCount === '2') ? Number(wordCount) : 3;
 
 /**
  * A Bloom theme's look: its colours with the blue and green roles, and high contrast on top when asked.

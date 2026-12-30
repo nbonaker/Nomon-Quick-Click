@@ -1,5 +1,5 @@
-import {default_rotate_ind, period_li} from './engine/config.mjs';
-import {isSpinLayout, spinDefaults} from './engine/spin.mjs';
+import {defaultSpeeds, period_li} from './engine/config.mjs';
+import {isSpinLayout} from './engine/spin.mjs';
 
 function rotations(value, fallback) {
     const text = value?.trim();
@@ -7,20 +7,20 @@ function rotations(value, fallback) {
     return /^(?:\d+\.?\d*|\.\d+)$/.test(text) && n > 0 && Number.isFinite(n) ? n : fallback;
 }
 
-function speed(value, fallback = default_rotate_ind) {
+function speed(value, fallback) {
     const n = Number(value);
     return /^\d+$/.test(value) && n >= 1 && n < period_li.length ? n : fallback;
 }
 
-export function switchTiming(params, savedSpeed = default_rotate_ind) {
+export function switchTiming(params, savedSpeed) {
     const single = params.get('switches') === '1';
-    const spin = isSpinLayout(params.get('layout'));
-    if (!spin && !single && !params.has('letterSpeed') && !params.has('wordSpeed')) {
-        return {letterSpeed: speed(savedSpeed), wordSpeed: speed(savedSpeed)};
-    }
+    const layout = params.get('layout');
+    const defaults = defaultSpeeds(layout);
+    const saved = !isSpinLayout(layout) && !single && !params.has('letterSpeed') && !params.has('wordSpeed')
+        ? speed(savedSpeed) : undefined;
     const speeds = {
-        letterSpeed: speed(params.get('letterSpeed'), spin ? spinDefaults.letterSpeed : default_rotate_ind),
-        wordSpeed: speed(params.get('wordSpeed'), spin ? spinDefaults.wordSpeed : default_rotate_ind),
+        letterSpeed: speed(params.get('letterSpeed'), saved ?? defaults.letterSpeed),
+        wordSpeed: speed(params.get('wordSpeed'), saved ?? defaults.wordSpeed),
     };
     if (!single) return speeds;
     if (params.get('mode') === 'hold') {

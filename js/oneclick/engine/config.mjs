@@ -16,11 +16,21 @@ for (var i=0; i < 21; i++){
     period_li.push(Math.round(n_frames * ideal_wait_s * 1e6) / 1e6);;
 }
 
-/**
- * Specifies the default rotation period on first load.
- * @type {number}
- */
+// Preserve the single speed used by the original replay traces.
 export var default_rotate_ind = 5;
+
+// Shared settings from the December development screen. Top5 uses the
+// five-prediction Likely result. Original and Top share the grouped result.
+export const defaultUniformWeight = 0.01;
+export function defaultSpeeds(layout) {
+    switch (layout) {
+        case 'eow':
+        case 'spin': return {letterSpeed: 2, wordSpeed: 5};
+        case 'top5':
+        case 'spinx': return {letterSpeed: 2, wordSpeed: 3};
+        default: return {letterSpeed: 1, wordSpeed: 3};
+    }
+}
 
 /**
  * Specifies the number of histogram bins to use in the Kernel Density Estimation of the user's click-time-distribution estimate.

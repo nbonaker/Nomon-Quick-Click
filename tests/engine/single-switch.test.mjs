@@ -4,12 +4,12 @@ import {focusFrames, HoldSwitch, SwitchFocus, switchTiming} from '../../js/onecl
 
 test('hold requires one switch, ignores rotations and supports a custom threshold', () => {
     const read = query => switchTiming(new URLSearchParams(query));
-    assert.deepEqual(read('mode=hold&holdMs=250'), {letterSpeed:5, wordSpeed:5});
+    assert.deepEqual(read('mode=hold&holdMs=250'), {letterSpeed:1, wordSpeed:3});
     assert.equal(read('switches=1&holdMs=250').letterRotations, 1.5);
     const hold = 'switches=1&mode=hold';
-    assert.deepEqual(read(hold + '&layout=spin&rotations=1'), {letterSpeed:2, wordSpeed:3, holdMs:400});
+    assert.deepEqual(read(hold + '&layout=spin&rotations=1'), {letterSpeed:2, wordSpeed:5, holdMs:400});
     for (const ms of [250, 400, 600]) {
-        assert.deepEqual(read(hold + '&wordSpeed=6&holdMs=' + ms), {letterSpeed:5, wordSpeed:6, holdMs:ms});
+        assert.deepEqual(read(hold + '&wordSpeed=6&holdMs=' + ms), {letterSpeed:1, wordSpeed:6, holdMs:ms});
     }
     for (const value of ['', '0', '-1', '3.5', '20ms', '2147483648']) {
         assert.equal(read(hold + '&holdMs=' + value).holdMs, 400);
@@ -62,9 +62,9 @@ test('release handles taps, a delayed threshold callback and cancelled presses',
 
 test('one switch is opt-in and both rotation counts default to 1.5', () => {
     const read = query => switchTiming(new URLSearchParams(query));
-    const shared = n => ({letterSpeed: 5, wordSpeed: 5, letterRotations: n, wordRotations: n});
+    const shared = n => ({letterSpeed: 1, wordSpeed: 3, letterRotations: n, wordRotations: n});
     for (const q of ['', 'rotations=2', 'switches=2', 'switches=01', 'switches=0']) {
-        assert.deepEqual(read(q), {letterSpeed:5, wordSpeed:5});
+        assert.deepEqual(read(q), {letterSpeed:1, wordSpeed:3});
     }
     for (const value of ['', '-1', '0', '1s', 'NaN', 'Infinity', '0xff']) {
         assert.deepEqual(read('switches=1&rotations=' + value), shared(1.5));
@@ -79,7 +79,7 @@ test('one switch is opt-in and both rotation counts default to 1.5', () => {
         {letterSpeed:1, wordSpeed:20, letterRotations:0.5, wordRotations:2});
     assert.deepEqual(read('switches=1&letterSpeed=0&wordSpeed=21&letterRotations=0&wordRotations=bad&rotations=2'), shared(2));
     assert.deepEqual(read('switches=1&letterSpeed=5.1&wordSpeed=8&letterRotations=2'),
-        {letterSpeed:5, wordSpeed:8, letterRotations:2, wordRotations:1.5});
+        {letterSpeed:1, wordSpeed:8, letterRotations:2, wordRotations:1.5});
 });
 
 test('two switches accept separate speeds without enabling focus windows', () => {
@@ -87,24 +87,24 @@ test('two switches accept separate speeds without enabling focus windows', () =>
     const speeds = (letterSpeed,wordSpeed) => ({letterSpeed,wordSpeed});
     assert.deepEqual(read('letterSpeed=2&wordSpeed=5'), speeds(2,5));
     assert.deepEqual(read('switches=2&letterSpeed=7&wordSpeed=8&rotations=3'), speeds(7,8));
-    assert.deepEqual(read('letterSpeed=1'), speeds(1,5));
-    assert.deepEqual(read('wordSpeed=20'), speeds(5,20));
-    assert.deepEqual(read('letterSpeed=0&wordSpeed=21'), speeds(5,5));
-    assert.deepEqual(read('letterSpeed=3.5&wordSpeed=9'), speeds(5,9));
-    assert.deepEqual(read('letterSpeed=4&wordSpeed=bad'), speeds(4,5));
-    assert.deepEqual(read('switches=2&letterRotations=1&wordRotations=2'), speeds(5,5));
+    assert.deepEqual(read('letterSpeed=1'), speeds(1,3));
+    assert.deepEqual(read('wordSpeed=20'), speeds(1,20));
+    assert.deepEqual(read('letterSpeed=0&wordSpeed=21'), speeds(1,3));
+    assert.deepEqual(read('letterSpeed=3.5&wordSpeed=9'), speeds(1,9));
+    assert.deepEqual(read('letterSpeed=4&wordSpeed=bad'), speeds(4,3));
+    assert.deepEqual(read('switches=2&letterRotations=1&wordRotations=2'), speeds(1,3));
     assert.deepEqual(switchTiming(new URLSearchParams(), 8), speeds(8,8));
 });
 
 test('Spin uses independent layout speeds in both switch modes, including invalid or omitted overrides', () => {
     const read = query => switchTiming(new URLSearchParams('layout=spin' + query), 8);
-    assert.deepEqual(read(''), {letterSpeed:2, wordSpeed:3});
-    assert.deepEqual(read('&letterSpeed=4'), {letterSpeed:4, wordSpeed:3});
-    assert.deepEqual(read('&wordSpeed=5'), {letterSpeed:2, wordSpeed:5});
-    assert.deepEqual(read('&letterSpeed=0&wordSpeed=bad'), {letterSpeed:2, wordSpeed:3});
-    assert.deepEqual(read('&switches=1'), {letterSpeed:2, wordSpeed:3, letterRotations:1.5, wordRotations:1.5});
+    assert.deepEqual(read(''), {letterSpeed:2, wordSpeed:5});
+    assert.deepEqual(read('&letterSpeed=4'), {letterSpeed:4, wordSpeed:5});
+    assert.deepEqual(read('&wordSpeed=8'), {letterSpeed:2, wordSpeed:8});
+    assert.deepEqual(read('&letterSpeed=0&wordSpeed=bad'), {letterSpeed:2, wordSpeed:5});
+    assert.deepEqual(read('&switches=1'), {letterSpeed:2, wordSpeed:5, letterRotations:1.5, wordRotations:1.5});
     assert.deepEqual(read('&switches=1&letterSpeed=9&wordSpeed=21&rotations=2'),
-        {letterSpeed:9, wordSpeed:3, letterRotations:2, wordRotations:2});
+        {letterSpeed:9, wordSpeed:5, letterRotations:2, wordRotations:2});
 });
 
 const state = {letters: {num_divs_time: 21}, words: {num_divs_time: 91}, word_response_complete: true};

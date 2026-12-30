@@ -32,14 +32,14 @@ test('Spin defaults to independent speeds, four completions, one complete word a
     assert.equal(state().letter_model,'hybrid');
     assert.deepEqual(state().spin, {revision:1, completions:4, complete:1, search:'top2-half', uniform_weight:0.01});
     assert.equal(state().letters.period,4.92);
-    assert.equal(state().words.period,4.48);
+    assert.equal(state().words.period,3.64);
     assert.deepEqual(labels(), ['i','the','a','you']);
     const [first] = send('space').effects;
     reply(first, {prefix:list('the','and','you','with','then'), best:list('a','i')});
     assert.deepEqual(labels(), ['the','and','you','with','a','Undo']);
     const jobs = new Spin().begin(Array.from({length:12}, () => [0]));
     assert.deepEqual(jobs.map(job => job.spin.length), [0,4,6,10,11]);
-    assert.equal(session({rotateIndex:7}).state().words.period,4.48);
+    assert.equal(session({rotateIndex:7}).state().words.period,3.64);
 });
 
 test('SpinX combines repeated positions once, preserves the suffix and accepts a word mid-pass', () => {
@@ -218,12 +218,12 @@ test('the old spinUniformWeight alias only applies to Spin and leaves Enter unch
     const scores = session({spinUniformWeight:0}).send('space').snapshot.observations[0];
     assert.ok(Math.min(...scores)<-100);
     for (const layout of [{}, {eow:true}, {likelyCount:3}]) {
-        const engine = createOneClickEngine({...layout, spinUniformWeight:0.01});
-        assert.equal(engine.getSnapshot().uniform_weight,0);
+        const engine = createOneClickEngine({...layout, spinUniformWeight:0});
+        assert.equal(engine.getSnapshot().uniform_weight,0.01);
         engine.dispatch({type:'initialize',time:0});
         engine.dispatch({type:'prediction-response',time:0,eowRevision:1,data:start});
         const row = engine.dispatch({type:'space',time:0}).snapshot.observations[0];
-        assert.ok(Math.min(...row)<-50);
+        assert.ok(Math.min(...row)>=Math.log(0.01/engine.getSnapshot().letters.period));
     }
 });
 

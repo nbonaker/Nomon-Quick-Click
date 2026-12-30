@@ -129,7 +129,10 @@ export async function checkLeftPredictions(browser, origin, mockTextSlinger, aim
     await check();
     await screenshot('spin-hold');
     await open('likely', '&switches=1&rotations=.1');
-    await page.evaluate(() => { for (let i = 0; i < 10; i++) testKeyboard.animate(); });
+    await page.evaluate(() => {
+        const frames = Math.ceil(testKeyboard.engine_snapshot.letters.num_divs_time * 0.1);
+        for (let i = 0; i < frames; i++) testKeyboard.animate();
+    });
     await check();
     assert.equal(await page.evaluate(() => testKeyboard.focus.group), 'words');
     await screenshot('focus');

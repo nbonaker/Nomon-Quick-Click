@@ -4,6 +4,8 @@ import fs from 'node:fs';
 import crypto from 'node:crypto';
 import {spawnSync} from 'node:child_process';
 import {createOneClickEngine, CLOCK_IDS} from '../../js/oneclick/engine/index.mjs';
+import {period_li} from '../../js/oneclick/engine/config.mjs';
+import {switchTiming} from '../../js/oneclick/single-switch.mjs';
 import {wordRequest} from '../../js/oneclick/textslinger-transport.mjs';
 import {enterClockSnapshot} from '../../js/oneclick/experiment.mjs';
 const traces=JSON.parse(fs.readFileSync(new URL('./fixtures/baseline.json',import.meta.url)));
@@ -44,6 +46,32 @@ test('every QuickClick layout starts a word with 200 candidates and the same sea
  }
 });
 
+test('shared layout speeds match the engine and all three switch modes', () => {
+ const cases = [
+  ['inline',{},1,3], ['top',{wordsPerLetter:3},1,3],
+  ['top5',{top5:true},2,3], ['top6',{top6:true},1,3],
+  ['likely',{likelyCount:6},1,3], ['eow',{eow:true},2,5],
+  ['spin',{spin:true},2,5], ['spinx',{spinx:true},2,3],
+ ];
+ for (const [layout,options,letterSpeed,wordSpeed] of cases) {
+  const engine=createOneClickEngine(options);
+  const first=engine.dispatch({type:'initialize',time:0}).effects[0];
+  const {snapshot:s}=engine.dispatch({type:'prediction-response',time:0,data:{prefix:[]},
+   spin:first.spin,eowRevision:first.eowRevision});
+  assert.equal(s.letters.period,period_li[letterSpeed],layout);
+  assert.equal(s.words.period,period_li[wordSpeed],layout);
+  assert.equal(s.uniform_weight,0.01,layout);
+  for (const mode of ['switches=2','switches=1','switches=1&mode=hold']) {
+   const params=new URLSearchParams('layout='+layout+'&'+mode);
+   const timing=switchTiming(params);
+   assert.deepEqual([timing.letterSpeed,timing.wordSpeed],[letterSpeed,wordSpeed],layout+' '+mode);
+   params.set('letterSpeed','9');
+   assert.equal(switchTiming(params).letterSpeed,9);
+   assert.equal(switchTiming(params).wordSpeed,wordSpeed);
+  }
+ }
+});
+
 test('uniformWeight mixes each QuickClick letter once and preserves per-layout defaults', () => {
  for (const uniformWeight of [-0.1, 1.01, NaN, Infinity, null, '0.01']) {
   assert.throws(() => createOneClickEngine({uniformWeight}), /uniformWeight/);
@@ -55,7 +83,7 @@ test('uniformWeight mixes each QuickClick letter once and preserves per-layout d
    engine.dispatch({type:'prediction-response', time:0, data:{prefix:[]}, spin:request.spin, eowRevision:request.eowRevision});
    return engine.dispatch({type:'space',time:0.01});
   };
-  const defaultWeight=layout.spin ? 0.01 : 0;
+  const defaultWeight=0.01;
   assert.equal(press({}).snapshot.uniform_weight,defaultWeight);
   assert.deepEqual(press({}),press({uniformWeight:defaultWeight}));
   const gaussian=press({uniformWeight:0}).snapshot;
@@ -75,7 +103,7 @@ test('uniformWeight mixes each QuickClick letter once and preserves per-layout d
 });
 
 function offsetEngine(config = {}) {
- const engine = createOneClickEngine({rotateIndex: 20, ...config});
+ const engine = createOneClickEngine({rotateIndex: 20, wordRotateIndex: 20, ...config});
  engine.dispatch({type: 'initialize', time: 0});
  loadOffsetWord(engine);
  return engine;

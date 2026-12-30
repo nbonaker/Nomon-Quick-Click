@@ -80,7 +80,7 @@ export class EndOfWord extends SpellingPass {
     display = [];
     complete = null;
 
-    constructor(repeat = 'prefix') {
+    constructor(repeat = 'full') {
         super();
         if (repeat !== 'prefix' && repeat !== 'full') throw new RangeError('Invalid EOW repeat mode');
         this.repeat = repeat;

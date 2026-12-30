@@ -94,7 +94,7 @@ export async function checkEow(browser, origin, mockTextSlinger, aimAt) {
         await aimAtSpace(id);
         await page.keyboard.press('Space');
     };
-    await open(2);
+    await open(2,'bloom','','','&repeat=prefix');
     assert.deepEqual(await periods(), [4.92,3.64]);
     assert.deepEqual(await page.locator('.theme-speed > span:first-child').allTextContents(),
         ['Letter speed','Word & menu speed']);
@@ -246,7 +246,7 @@ export async function checkEow(browser, origin, mockTextSlinger, aimAt) {
     const report = await page.evaluate(() => quickClickExperiment.report());
     assert.equal(report.layout, 'eow');
     assert.equal(report.repeat, 'prefix');
-    assert.equal(report.uniform_weight,0);
+    assert.equal(report.uniform_weight,0.01);
     assert.equal(report.letter_model, 'hybrid');
     assert.equal(report.phase_seed, pending.phase_seed);
     const menus = report.actions.filter(a => a.menu_source);
@@ -376,7 +376,7 @@ export async function checkEow(browser, origin, mockTextSlinger, aimAt) {
     await ready();
     assert.equal((await state()).words.phases[0], 90);
     assert.equal(await page.evaluate(() => quickClickExperiment.report().word_phase), 'bonaker');
-    await open(2,'bloom','','','&repeat=full');
+    await open(2);
     const completeReady = () => page.waitForFunction(() => testKeyboard.engine_snapshot.eow.complete_ready);
     for (const id of [19,7]) {
         await space(id);
@@ -407,9 +407,9 @@ export async function checkEow(browser, origin, mockTextSlinger, aimAt) {
     assert.equal(full.actions.at(-1).enter_clocks[0].kind,'whole_word');
     assert.equal(full.actions.at(-1).eow.search_length,2);
     assert.equal(full.actions.at(-1).pending_letters_before,1);
-    for (const repeat of ['prefix','unknown']) {
+    for (const repeat of ['prefix','full','unknown']) {
         await open(2,'bloom','','','&repeat=' + repeat);
-        assert.equal((await state()).eow.repeat,'prefix');
+        assert.equal((await state()).eow.repeat,repeat === 'prefix' ? 'prefix' : 'full');
     }
 
     await open(1,'bloom','bonaker','bonaker');

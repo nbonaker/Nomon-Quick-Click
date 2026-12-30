@@ -118,10 +118,10 @@ export async function checkSingleSwitch(browser, origin, mockTextSlinger, aimAt)
     };
     const turn = 91, windowFrames = 137, beforeFade = 114;
     for (const [layout,query] of [['inline','&words=1'],['inline2','&words=2&clock=hands'],['top','&layout=top'],
-            ['top5','&layout=top5&theme=bloom-dark'],['top6','&layout=top6'],['likely','&layout=likely']]) {
+            ['top5','&layout=top5&theme=bloom-dark'],['top6','&layout=top6'],['likely','&layout=likely&words=3']]) {
         console.log('Single switch',layout);
         const trial = layout==='top6' ? '&experiment=1&reference=can' : '';
-        await openKeyboard(origin + '/html/oneclick.html?switches=1&phaseSeed=23&uniformWeight=0.01' + query + trial);
+        await openKeyboard(origin + '/html/oneclick.html?switches=1&letterSpeed=5&wordSpeed=5&phaseSeed=23&uniformWeight=0.01' + query + trial);
         assert.equal(await page.evaluate(() => testKeyboard.engine_snapshot.uniform_weight),0.01);
         assert.deepEqual(await page.evaluate(() => {
             const {letter_model,letter_phase,phase_seed} = testKeyboard.engine_snapshot;
@@ -336,7 +336,7 @@ export async function checkSingleSwitch(browser, origin, mockTextSlinger, aimAt)
     }
     // A speed change affects only the letter clocks. Half-turns are rounded
     // to the next visible frame of the group that is currently selectable.
-    await openKeyboard(origin + '/html/oneclick.html?switches=1&rotations=.5&layout=likely&words=3');
+    await openKeyboard(origin + '/html/oneclick.html?switches=1&rotations=.5&layout=likely&words=3&wordSpeed=5');
     await space();
     await page.evaluate(() => testKeyboard.change_speed(20));
     await frames(10);
@@ -414,7 +414,7 @@ export async function checkSingleSwitch(browser, origin, mockTextSlinger, aimAt)
     for (const query of ['', '?switches=2&layout=likely', '?switches=1&layout=likely']) {
         await openKeyboard(origin + '/html/oneclick.html' + query);
         await space();
-        assert.deepEqual(await periods(),[3.64,3.64]);
+        assert.deepEqual(await periods(),[5.44,4.48]);
         for (const group of ['letter','word']) {
             assert(await page.getByRole('button',{name:'Increase '+group+' speed'}).isVisible());
             assert(await page.getByRole('button',{name:'Decrease '+group+' speed'}).isVisible());
@@ -461,14 +461,14 @@ export async function checkSingleSwitch(browser, origin, mockTextSlinger, aimAt)
     await openKeyboard(page.url());
     assert.deepEqual(await periods(),[4.48,3.64]);
     await openKeyboard(origin + '/html/oneclick.html?layout=top6&wordSpeed=10');
-    assert.deepEqual(await periods(),[3.64,2.24]);
+    assert.deepEqual(await periods(),[5.44,2.24]);
     assert.equal(await page.evaluate(()=>testKeyboard.focus),null);
     await openKeyboard(origin + '/html/oneclick.html?theme=classic&letterSpeed=2');
-    assert.deepEqual(await periods(),[4.92,3.64]);
+    assert.deepEqual(await periods(),[4.92,4.48]);
     assert.equal(await page.locator('#word_speed_slider').isVisible(),true);
     // A blank menu cannot take focus. Settings remains usable without Undo.
     predictions = [];
-    await openKeyboard(origin + '/html/oneclick.html?switches=1&layout=likely');
+    await openKeyboard(origin + '/html/oneclick.html?switches=1&layout=likely&letterSpeed=5&wordSpeed=5');
     await space();
     await frames(windowFrames + 1);
     await checkGroup('letters');

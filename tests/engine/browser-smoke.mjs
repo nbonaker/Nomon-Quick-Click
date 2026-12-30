@@ -160,7 +160,7 @@ async function checkKeyboard(browser, mode, experiment = false) {
  const maxLatency = Number(await page.locator('#latency-max').textContent());
  assert.ok(maxLatency >= meanLatency && maxLatency >= Number(firstLatency));
  assert.equal(one.letter_model, mode === 'ngram' ? 'trigram' : 'hybrid');
- assert.equal(one.uniform_weight, mode === 'ngram' ? 0.05 : 0);
+ assert.equal(one.uniform_weight, mode === 'ngram' ? 0.05 : 0.01);
  assert.equal(await page.evaluate(() => performance.getEntriesByType('resource')
   .filter(r => r.name.includes('/hybrid-words.mjs')).length), mode === 'ngram' ? 0 : 1);
  assert.equal(one.formatted_observations[0].distrib.length,27);
@@ -320,7 +320,9 @@ async function checkSimulatedRetries(browser) {
  async function run(reference, options, layout = 'inline') {
   fullAttempts = 0;
   requests.length = 0;
-  await page.goto(`http://127.0.0.1:${server.address().port}/html/oneclick.html?experiment=1&theme=classic&layout=${layout}&reference=${encodeURIComponent(reference)}`);
+  // These noise seeds target specific Undo and Restore crossings at word speed 5.
+  const timing = layout === 'inline' ? '&wordSpeed=5' : '';
+  await page.goto(`http://127.0.0.1:${server.address().port}/html/oneclick.html?experiment=1&theme=classic&layout=${layout}${timing}&reference=${encodeURIComponent(reference)}`);
   return simulatePhrase(page, options);
  }
  // The literal is correct even though the model prefers "at". Commit it immediately.
@@ -437,7 +439,7 @@ async function checkSimulatedRetries(browser) {
  assert.equal(spinx.spin_search,'explicit');
  correctOn = Infinity;
  // Simulate a rest before the trial. At sentence start only cats and Settings are active.
- await page.goto(`http://127.0.0.1:${server.address().port}/html/oneclick.html?experiment=1&layout=top&reference=cats`);
+ await page.goto(`http://127.0.0.1:${server.address().port}/html/oneclick.html?experiment=1&layout=top&wordSpeed=5&reference=cats`);
  await page.waitForFunction(() => window.quickClickExperiment?.state().ready);
  await page.keyboard.press('Space');
  await page.evaluate(async () => {
@@ -468,7 +470,7 @@ async function checkWordsPerLetter(browser) {
  await page.route('https://code.jquery.com/**', route => route.fulfill({body:'', contentType:'text/javascript'}));
  await page.route('https://fonts.googleapis.com/**', route => route.fulfill({body:'', contentType:'text/css'}));
  const url = `http://127.0.0.1:${server.address().port}/html/oneclick.html?experiment=1`;
- for (const [query, count] of [['',1], ['&words=0',1], ['&words=2',2], ['&words=3',3], ['&theme=classic&words=2',2]]) {
+ for (const [query, count] of [['',3], ['&words=1',1], ['&words=0',3], ['&words=2',2], ['&words=3',3], ['&theme=classic&words=2',2]]) {
   const reference = candidates[count-1];
   await page.goto(url + query + '&reference=' + reference);
   await page.waitForFunction(() => window.quickClickExperiment?.state().ready);
@@ -647,8 +649,8 @@ async function checkTopLayout(browser, layoutName) {
    }
   }
  }
- const atStart = top5 ? 5 : 3;
- const midWord = likely ? 4 : top5 ? 6 : 7;
+ const atStart = likely ? 6 : top5 ? 5 : 3;
+ const midWord = top5 ? 6 : 7;
  async function rest(seconds) {
   await page.evaluate(seconds => {
    const time = testKeyboard.last_press_time + seconds;
@@ -731,7 +733,7 @@ async function checkTopLayout(browser, layoutName) {
   assert.equal(fallback.simulation.enter_presses[0].selected_id,1);
  }
  if (likely) {
-  for (const [query,count] of [['',3],['&words=1',1],['&words=0',3],['&words=2.5',3],['&words=19',3],['&words=6',6],['&words=18',18]]) {
+  for (const [query,count] of [['',6],['&words=1',1],['&words=0',6],['&words=2.5',6],['&words=19',6],['&words=6',6],['&words=18',18]]) {
    const reference = predictions[count-1];
    await page.goto(url + '&experiment=1&reference=' + reference + query);
    const report = await simulatePhrase(page);

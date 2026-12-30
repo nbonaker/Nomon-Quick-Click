@@ -492,7 +492,7 @@ test('EOW spaces all letters by the previous likelihoods for the upcoming positi
 });
 
 for (const weight of [0,0.01]) test(`EOW Spell again combines each prefix and discards misaligned evidence at weight ${weight}`, () => {
-    const {state,predict,complete,space,open} = session(null,null,undefined,0,weight);
+    const {state,predict,complete,space,open} = session(null,null,undefined,0,weight,'prefix');
     // Clock positions differ on each pass. Score an on-target press with
     // the phases actually shown, independently of the saved evidence.
     const raw = id => {
@@ -569,7 +569,7 @@ for (const weight of [0,0.01]) test(`EOW Spell again combines each prefix and di
 test('EOW full keeps the previous suffix for both searches without changing the letter phases or literal', () => {
     const full = session(null,null,'hybrid',17,0.01,'full');
     const prefix = session(null,null,'hybrid',17,0.01,'prefix');
-    assert.equal(session().state().eow.repeat,'prefix');
+    assert.equal(session().state().eow.repeat,'full');
     assert.throws(() => createOneClickEngine({eow:true,repeat:'bad'}), /Invalid EOW repeat/);
     const rows = effect => effect.distribs.map(d=>d.distrib.map(x=>x.logProb));
     for (const s of [prefix,full]) {
@@ -654,7 +654,7 @@ test('EOW can commit a prediction before finishing a repeat and clears the saved
     space(3);
     predict(next);
     const [effect] = space(19).effects;
-    assert.equal(effect.distribs.length,1);
+    assert.equal(effect.distribs.length,2);
     predict(['there','that','the']);
     enter(0);
     assert.equal(state().typed,'there ');

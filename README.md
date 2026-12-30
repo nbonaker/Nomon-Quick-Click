@@ -1,5 +1,10 @@
 # Nomon-One-Click
 
+For the QuickClick and predictive row-column scanning study, see the
+[simulation guide](experiments/optimize/README.md) and
+[experiment fixes and recovery record](experiments/optimize/FIXES.md).
+Run `npm run test:sim` or `npm run sim -- plan` with Node 26 for an offline check.
+
 ## Run locally
 
 From this directory:
@@ -274,6 +279,11 @@ New trials identify this behavior with `simulation.retry_policy` set to `letter-
 The JSON includes the retry limit, each word’s spelling attempts, retries and successful Undo count, the selected word and how it was chosen. Every Undo, repeated letter and final selection counts as a press. Use `--noise-sd-ms 80 --seed 7` to apply Gaussian timing noise with an 80 ms standard deviation to both letter and Enter presses, including Undo. The default is 0 ms. Override either clock separately with `--noise-ms` for letters or `--enter-noise-ms` for Enter. For example, `--noise-sd-ms 80 --enter-noise-ms 0` keeps Enter precise. Each retry gets fresh offsets paired across conditions by reference position and attempt.
 
 The report records the intended and selected clock and the sampled jitter for each Enter. The driver advances clock frames synthetically and measures actual API latency. Use `--url` to point the driver at a local experiment page.
+
+## Historical experiments
+
+The Houston and Cheetah launch scripts below were specific to earlier runs and are kept locally.
+For new layout comparisons use the [shared simulator](experiments/optimize/README.md).
 
 ### Houston Likely rerun with both models at 0 ms
 

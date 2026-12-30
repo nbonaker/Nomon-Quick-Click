@@ -1,0 +1,76 @@
+# Simulation fixes and recovery record
+
+This record covers the December 2026 QuickClick and predictive RCS experiments. The [runner guide](README.md) describes how to repeat the comparison. The corrected screening data cover **1,244 settings and 746,400 matched phrase trials**, including all 140 RCS settings. Those results use development phrases. The held-out set was reserved for later evaluation.
+
+## Why some earlier runs give different results
+
+### Literal selection and unintended deletion
+
+In early zero-noise trials the simulator could miss a word it had spelled correctly. It looked for a matching word prediction and retried or chose a fallback without checking the quoted literal. The [word policy](../../scripts/word-policy.mjs) now selects a matching active prediction or literal before retrying. For example, a correctly spelled `a` is usable even when no word prediction says `a`. Spin and SpinX have no literal slot.
+
+An accidental word-start Undo can delete an earlier word. The simulator now targets the deleted text before resuming the interrupted word, using Restore when available. A missed correction can insert another word, even the intended word in the wrong position. Each extra commit requires its own timed repair. The [word-policy tests](../../tests/engine/word-policy.test.mjs) cover chained mistakes.
+
+### Unusual click offsets
+
+A few clusters of extreme offsets in the source logs produced implausible simulated spellings. We checked the original text-entry records. [Preparation](prepare.py) flags three patterns as possible recording artifacts.
+
+- Selection numbering starts again at 1 within the same session.
+- The previous two selections in the same session were both periods.
+- A selection required multiple presses and every relative time was exactly zero.
+
+These are heuristic exclusions. We did not discard a press solely because it was far from noon. The five profiles provided 2,484 first presses. We excluded 136 and retained 2,348.
+
+| Profile | First presses | Excluded | Retained |
+| --- | ---: | ---: | ---: |
+| A | 535 | 30 | 505 |
+| B | 1,279 | 69 | 1,210 |
+| C | 342 | 18 | 324 |
+| D | 209 | 13 | 196 |
+| F | 119 | 6 | 113 |
+
+The [sampler](../bonaker-night/draws.mjs) draws uniformly with replacement within a profile. It keeps the original record indices and draws again only when the sampled index is excluded. This preserves every unaffected paired draw. Repeated attempts at the same command get distinct draw keys.
+
+### Comparing Spin searches
+
+Spin adds log likelihoods for presses at the same position on successive passes. For example, six presses can represent two passes over a three-letter word. TextSlinger removes a common log scale within each request. Folding inputs changes that scale, so a ranking that works within one reply could favor the wrong word when mixed and folded replies were merged.
+
+[Spin](../../js/oneclick/engine/spin.mjs) now adds each reply's `removedEventLogScale` to each candidate exactly once before comparing lengths. The [request code](cache.mjs) checks the scale against the submitted events. All replies must arrive before ranking. Their arrival order cannot decide ties. A complete candidate must consume an integral number of passes. Nine presses allow three full passes over a three-letter word. A partial final pass can still supply a completion.
+
+### Excessively long Spin requests
+
+Repeated passes could make the ordinary search grow with the total press count and exhaust server resources. Spin now caps proposed word lengths at **24 characters**. After 24 presses, it stops sending the growing mixed request and continues folding all presses into shorter hypotheses. A second pass over a 14-letter word still contributes all 28 observations. The [Spin tests](../../tests/engine/spin.test.mjs) cover the limit and score restoration.
+
+The recovery run revisited both interrupted or skipped Spin cases and the 115 blocks previously flagged as unresolved. Previously successful blocks were also checked under the revised policy. No phrase was omitted from the final screen.
+
+## How corrections are scored
+
+A target gets **three spelling attempts**, including the initial attempt. Only the first letter of a pass spends an attempt. A word-start prediction, opening a menu, a missed Undo or a scan timeout does not. A Spin wrap starts a new pass. The same applies to typing after an explicit restart. RCS keeps a correct prefix and starts another attempt on the first re-entered letter.
+
+After a failed third spelling the simulator keeps the actual result and continues with the next target. RCS finishes any remaining characters and delimiter without further correction on that pass. After three consecutive missed Undo selections the simulator abandons that target, retains the edits and elapsed time, and continues. A successful Undo breaks the streak. Opening the EOW menu is navigation. The reports count abandoned targets separately and score the actual output for WER.
+
+A loop that makes no progress is a different failure. The guard allows up to `150 + 3 × (word length + 2)` QuickClick actions or RCS item selections per target. RCS also guards against 100 unsuccessful scan cycles for an item. A guard failure marks the [whole block](trial.mjs) unresolved. Later QuickClick phrases depend on the calibration left by earlier phrases. Dropping one would change that state and the matched trial set. A server error or failed assertion stops the run for investigation.
+
+## Why RCS initially reported 134 of 140 settings
+
+Six settings stalled on `economics` in phrase `reddit000270`, profile C, replicate 2, block 9, preparation sample 0. All used scan speed 20, one or two predictions and 200, 400 or 800 ms of extra delay.
+
+1. An unintended Undo removed a space. A second miss selected Backspace while trying to replace it, deleting the preceding `r`.
+2. Retyping `r` restored the correct prefix. Backspace and the new letter both added edit-history entries.
+3. The simulator saw a deeper history and undid the correct `r` again. Each successful Undo reset the miss counter. Repair did not spend a spelling attempt, so the loop reached the guard at 183 item selections.
+
+The [RCS repair policy](rcs.mjs) now keeps an addition that leaves a correct prefix of the pre-error text and restores only the missing suffix. The [regression test](runner.test.mjs) reproduces the two misses with `a e` and finishes in eight item selections across all six settings. The original cases finished in 28, 26 or 22 selections for the target, respectively. They retained the erroneous third spelling and continued. The repair did not grant a free correction.
+
+The audit covered all 8,394 previously scored RCS blocks. Of 1,343,040 preparation samples, 395,469 had no misses. Replaying the other 947,571 found no changed repair decisions. The investigation fetched 372 missing prediction menus for newly reached text. The final recovery then reproduced all **960 samples** in the six blocks offline (six blocks × ten phrases × sixteen preparation draws).
+
+The corrected baseline retained 48,714 blocks byte for byte and replaced six, giving 48,720 scored blocks. The additional settings changed neither the shared nor individual speed–error frontiers. The follow-up added 25,920 blocks for EOW Full and SpinX. There were no unresolved blocks in the combined screen.
+
+## Modeling choices to hold fixed in comparisons
+
+- **Participants.** A, B, C, D and F are modeled separately. E did not perform text entry. G was left out of this comparison because of much greater timing variability. Aggregate results describe this selected group.
+- **Timing.** Use the signed first-press offset in milliseconds relative to the ultimately selected clock. Do not scale by clock period or replay the remaining presses on that clock. The logs do not establish the intended target. Using Nomon timing for RCS is a proxy.
+- **Preparation.** Estimate time to acquire a different clock separately from offset filtering. There are 1,132 letter and 739 prediction transitions. For each eligible transition, readiness is modeled uniformly between the previous and selected noon crossings, with a lower bound of zero. [QuickClick](input.mjs) integrates over opportunities missed before readiness. RCS uses 16 stratified preparation draws and aims for the middle of row and column highlights.
+- **Calibration and phases.** QuickClick starts each block with mean delay 50 ms and standard deviation 120 ms. Committed words train the model. Undoing a word reverses its update. Text and Undo history reset per phrase. Calibration carries across the block. The [grid](grid.json) varies the uniform component of the click likelihood across 0%, 1% and 10%. All QuickClick families use the local Hybrid letter model.
+- **Latency.** The initial menu is ready. Each subsequent prediction refresh uses a fixed 200 ms delay, which can overlap preparation. Parallel Spin requests count as one batch. The [driver](../nomon-noise/quickclick-trial.mjs) fetches EOW's separate complete search only if needed and assumes it is ready at menu entry. Estimated WPM excludes live server load. Request counts therefore cannot predict production throughput.
+- **Recognition.** All layouts use subword search at 8/320. Ordinary QuickClick requests ask for up to 200 candidates, folded Spin and separate EOW complete searches up to seven. RCS requests the configured display count. The cache distinguishes these requests. EOW Full and SpinX retain the previously typed suffix while respelling. Standard EOW uses only the repeated prefix for recognition.
+
+When changing any of these choices, give the study a fresh name and compare matched trials. Keep the old plan, code and prediction cache with the original results.

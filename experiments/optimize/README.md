@@ -1,0 +1,108 @@
+# QuickClick and predictive RCS simulations
+
+This runner compares two-switch QuickClick layouts with predictive row-column scanning (RCS). It exercises the [QuickClick engine](../../js/oneclick/engine/) and [RCS keyboard](../../js/rowcol/rowcol.js) in Node. It does not drive the deployed website. For the changes that affect interpretation of older results, read the [fixes and recovery record](FIXES.md).
+
+## Check a fresh checkout
+
+Run these commands at the repository root. The simulator uses Node's built-in SQLite, WebSocket and test modules. We tested with Node 26. No browser, npm packages, study data or server are needed for these checks.
+
+```sh
+npm run test:sim
+npm run sim -- plan
+npm run sim -- plan --families eowfull,spinx
+npm run sim -- --help
+```
+
+Before data preparation, `plan` shows counts only. The tests use synthetic inputs to exercise both keyboards, including literal selection, prediction requests, retries, RCS correction and reporting. Run `npm test` for the shared engine and word-policy regressions.
+
+## Prepare the study inputs
+
+Use Python 3.9 or later with the standard library. Supply two local files, either in the repository root with these names or via the paths below.
+
+| File | Source and expected contents |
+| --- | --- |
+| `reddit-difficulty-rated-recommended-set.txt` | The tab-delimited recommended set from the [rated Reddit phrases study](https://keithv.com/pub/ratedphrases/gaines-rated-phrases.pdf). Use the original row order with 100 phrases per difficulty level. |
+| `9nx48-osfstorage-archive.zip` | The [Bonaker et al. study](https://keithv.com/pub/nomonusability/bonaker_usability.pdf) materials from [OSF project 9nx48](https://osf.io/9nx48/). Leave the nested `User Data/text_entry_task.zip` intact. |
+
+```sh
+npm run sim:prepare
+# Or supply both locations explicitly
+npm run sim:prepare -- --phrases /path/to/recommended.txt --osf /path/to/archive.zip
+```
+
+[Preparation](prepare.py) splits the corpus with seed `20261218`, checks for overlap and retains only the 300 development phrases, 30 per difficulty. It rebuilds the five profiles' timing data. The resulting `test-results/layout-optimization/inputs.json` is local. Keep the source data, caches, traces and reports outside version control.
+
+Run `npm run test:sim` again. The runner checks the split and timing fingerprints. Two additional tests check the archived phrase order and seeds across all three stages and run a previously stalled RCS block. No previous experiment output is required.
+
+## Run a pilot
+
+A live run sends text and input evidence to the TextSlinger subword service specified in [server.json](server.json). The runner checks the server and worker identity against the study before sending prediction requests. The file records the worker's base configuration. Each word request overrides search to a beam of 8 and a maximum of 320 active hypotheses.
+
+```sh
+npm run sim -- plan --stage pilot
+npm run sim -- pilot --name pilot-v1
+npm run sim -- verify --name pilot-v1
+npm run sim -- report --name pilot-v1
+```
+
+The pilot runs nine settings on two phrases per profile, with action traces. Use it to check the pipeline. If a complete local prediction cache already exists, add `--offline` to the pilot command. A missing cached request stops an offline run. `verify` always replays the entire saved plan offline and compares the trial rows, digests and totals. `report` rebuilds summaries from saved blocks without rerunning trials.
+
+For an independent check against the December recovery pilot, compare the four reports with the [archived checksums](pilot.sha256). This check assumes the same prediction replies and default pilot settings.
+
+```sh
+(cd test-results/layout-optimization/pilot-v1 && shasum -a 256 -c ../../../experiments/optimize/pilot.sha256)
+```
+
+## Screen and confirm settings
+
+The [grid](grid.json) defines the settings. In [design.mjs](design.mjs), Original and Top share a simulated condition at each per-letter cap. Likely with five slots also represents Top5. The simulation cannot measure visual search differences between these aliases. EOW Full and SpinX reuse the corresponding EOW and Spin settings.
+
+| Screen | Settings | Matched phrase trials |
+| --- | ---: | ---: |
+| Default, including 140 RCS settings | 812 | 487,200 |
+| EOW Full and SpinX follow-up | 432 | 259,200 |
+| Combined | 1,244 | 746,400 |
+
+Preview the entire comparison without contacting the server.
+
+```sh
+npm run sim -- plan --families grouped,likely,top6,eow,spin,rcs,eowfull,spinx
+```
+
+For a smaller example, run seven RCS blocks, resume the same study, then inspect the size of the confirmation run.
+
+```sh
+npm run sim -- screen --families rcs --name scan-v1 --limit 7
+npm run sim -- screen --families rcs --name scan-v1
+npm run sim -- verify --name scan-v1
+npm run sim -- plan --stage confirm --from scan-v1
+npm run sim -- confirm --from scan-v1 --name scan-confirm-v1
+```
+
+- **Screening** uses 60 development phrases, six per difficulty, replicates 2 and 3, and profiles A, B, C, D and F. Each setting has 600 trials in 60 blocks.
+- **Confirmation** retests the union of shared and individual speed–error frontiers on all 300 development phrases and ten replicates, or 15,000 trials per setting. It includes the screen trials. Both stages are tuning results. The 700 held-out phrases remain unused.
+- **Pairing** keeps phrase order and seeds identical across settings. Each ten-phrase block contains one phrase at each difficulty. QuickClick carries calibration through the block. RCS averages 16 preparation samples within each phrase trial. These samples share click draws and do not increase the participant or replicate counts.
+
+Use `--grid FILE` for another grid or `--ids ID1,ID2` to select specific settings. With confirmation, IDs refer to the source screen. Use `--trace` to retain full actions. Traces can be large.
+
+## Resume safely
+
+Each completed block is saved in a single SQLite transaction. Repeat the command with the same study name and settings to resume. An interrupted block runs again. A new plan needs a new study name if the source, inputs, configuration or trace options change. The portable runner has a different source fingerprint from the December runs. Use the corresponding frozen code and cache for historical replays.
+
+Use `--concurrency N` for 1–8 simultaneous requests (default 8). With `--parallel`, CPU threads share the same request limit. An optional `--queue FILE` orders the work using a JSON array of distinct `[configurationId, profile, replicate, block]` keys. Omit the queue to finish the remaining blocks.
+
+The shared prediction cache is `test-results/layout-optimization/predictions.sqlite`. Cached replies are keyed by the model code hash and the full request, including lane, candidate count and search parameters. Live runs can import matching predictions from older local caches. Trial results belong to their own study.
+
+## Read the results
+
+Look under `test-results/layout-optimization/NAME/`.
+
+| Output | What to check |
+| --- | --- |
+| `plan.json`, `progress.json`, `verify.json` | Settings, jobs, seeds, fingerprints, processing counts and replay status |
+| `trials.sqlite` | Compressed phrase rows and block totals, including word outcomes and optional traces |
+| `unresolved.json` | Blocks that hit a simulation guard. Check this even if processing finished. |
+| `profiles.csv`, `shared.csv` | Complete individual results and settings with all five profiles |
+| `frontiers.csv`, `finalists.json` | Within each family and profile, including the shared result, retain settings for which no other setting improves one metric without worsening the other. Ties remain. The completed screen writes the union of these IDs for confirmation. |
+
+WPM counts entered characters in groups of five, including internal spaces and excluding the final automatic space. The denominator uses modeled time with a fixed 200 ms recognition delay. Shared WPM is the arithmetic mean of the five profile rates. WER divides total word insertions, deletions and substitutions by total reference words. The reports also include reference-character WPM, exact phrases, presses, retries, Undos, misses and abandoned targets. No WER cutoff is imposed.

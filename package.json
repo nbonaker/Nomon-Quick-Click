@@ -2,6 +2,9 @@
   "name": "nomon-one-click",
   "private": true,
   "scripts": {
+    "sim": "node experiments/optimize/run.mjs",
+    "sim:prepare": "python3 experiments/optimize/prepare.py",
+    "test:sim": "node --test experiments/optimize/*.test.mjs",
     "version:modules": "node scripts/version-browser-modules.mjs",
     "test": "node scripts/version-browser-modules.mjs --check && node --test tests/engine/engine.test.mjs tests/engine/letter-model.test.mjs tests/engine/eow.test.mjs tests/engine/spin.test.mjs tests/engine/hybrid.test.mjs tests/engine/worker.test.mjs tests/engine/single-switch.test.mjs tests/engine/word-policy.test.mjs",
     "test:browser": "node tests/engine/browser-smoke.mjs",

@@ -1,0 +1,37 @@
+{
+  "url": "https://cheetah.textslinger.org:8443",
+  "worker": {
+    "server_version": "0.5.0",
+    "textslinger_version": "0.6.0",
+    "textslinger_code_sha256": "b7aba3ff061b3dc76f4b06b27e5908be6df6eb855d47be549f3344284f4df9e8",
+    "torch_version": "2.15.0+cu132",
+    "constructor": {
+      "lang_model_name": "figmtu/opt-125m-aac",
+      "device": "cuda",
+      "precision": "fp16",
+      "quantization": "none",
+      "cache_max_bytes": 2147483648
+    },
+    "word_config": {
+      "open_context_token_budget": null,
+      "text_state_remaining_mass_tolerance": 0.001,
+      "beam_best": 2,
+      "max_active_hypotheses": 80,
+      "prune_incompatible_spellings": true,
+      "max_token_depth": 16,
+      "max_terminal_token_paths": 12800,
+      "max_omitted_prefix_paths": 65536,
+      "max_omitted_joint_prefix_paths": 64
+    },
+    "character_config": {
+      "remaining_mass_tolerance": 0.01,
+      "max_active_hypotheses": 64,
+      "max_token_depth": 16,
+      "max_inference_batch_size": 64,
+      "torch_compile": false,
+      "torch_compile_mode": "reduce-overhead",
+      "torch_compile_dynamic": true,
+      "open_context_token_budget": null
+    }
+  }
+}

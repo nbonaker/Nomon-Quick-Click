@@ -6,7 +6,7 @@ import {existsSync,readFileSync,readdirSync,mkdirSync} from 'node:fs';
 import {gzipSync,gunzipSync} from 'node:zlib';
 import {DEFAULT_RETRIES,RETRY_POLICY} from '../scripts/word-policy.mjs';
 import {schedule,users,timingHash,server,ref,hash,recognitionMs,prepSamples,hasInputs} from './input.mjs';
-import {generate,pilotIds,families,spinXVariants} from './design.mjs';
+import {generate,pilotIds,families,spinXVariants,assignedArms} from './design.mjs';
 import {connect} from './cache.mjs';
 import {runBlock} from './trial.mjs';
 import {report,write} from './report.mjs';
@@ -15,7 +15,7 @@ import {MAX_SPIN_WORD_LENGTH} from '../js/oneclick/engine/spin.mjs';
 
 const {values:opts,positionals}=parseArgs({allowPositionals:true,options:{
     stage:{type:'string'}, name:{type:'string'}, grid:{type:'string'}, from:{type:'string'},
-    families:{type:'string'}, ids:{type:'string'}, limit:{type:'string'},
+    families:{type:'string'}, ids:{type:'string'}, limit:{type:'string'}, assignments:{type:'string'},
     offline:{type:'boolean'}, trace:{type:'boolean'},concurrency:{type:'string',default:'8'},
     queue:{type:'string'},parallel:{type:'boolean'},help:{type:'boolean',short:'h'}
 }});
@@ -24,7 +24,7 @@ if(opts.help){
   plan        Preview counts without sending predictions (default)
   pilot       Check the default families on two development phrases per profile
   screen      Compare settings on 60 phrases and two matched seeds
-  confirm     Retest the screen frontiers on all 300 phrases and ten seeds
+  confirm     Retest the screen frontiers or assigned settings on 300 phrases and ten seeds
   report      Rebuild CSVs from the saved blocks
   verify      Replay a completed study offline and compare every block
 
@@ -34,6 +34,7 @@ if(opts.help){
   --families LIST   Comma-separated ${families.join(',')} (SpinX is opt-in)
   --ids LIST        Comma-separated configuration IDs
   --from NAME       Source screen for confirmation (default screen)
+  --assignments FILE  Confirm shared and per-profile choices from the current grid instead
   --limit N         Stop after N additional blocks. Repeat the command to resume.
   --concurrency N   Use 1–8 concurrent requests (default 8)
   --offline         Use only locally saved predictions
@@ -55,7 +56,9 @@ const replay=mode==='verify'||mode==='report';
 const stage=mode==='plan'||replay ? opts.stage??'screen' : mode;
 assert(['pilot','screen','confirm'].includes(stage));
 if(opts.stage)assert.equal(opts.stage,stage);
-const preview=mode==='plan' && !hasInputs && stage!=='confirm';
+if(opts.assignments)assert(!replay && stage==='confirm' && !opts.from && !opts.families && !opts.ids && !opts.grid,
+    'Use --assignments only for confirmation, without --from, --families, --ids or --grid');
+const preview=mode==='plan' && !hasInputs && (stage!=='confirm'||opts.assignments);
 if(!hasInputs&&!preview){
     console.error('Study inputs missing. Run npm run sim:prepare first. See simulation/README.md.');
     process.exit(1);
@@ -79,8 +82,11 @@ function check(plan){
 }
 function makePlan(){
     const jobs=preview?null:schedule(stage);
+    const assignments=opts.assignments?read(opts.assignments):null;
     let arms;
-    if(stage==='confirm'){
+    if(opts.assignments){
+        arms=assignedArms(read('simulation/grid.json'),assignments,users);
+    }else if(stage==='confirm'){
         assert(!opts.grid,'Confirm reuses the screened configurations');
         const previous=folder(opts.from??'screen');
         const screen=check(read(previous+'/plan.json'));
@@ -106,20 +112,24 @@ function makePlan(){
         assert.equal(arms.length,ids.length,'Unknown or repeated configuration');
     }
     assert(arms.length,'Empty selection');
-    if(preview)return {stage,arms};
+    const selection=assignments?{assignments}:{};
+    if(preview)return {stage,arms,...selection};
     const body={stage,arms,jobs,source,timingHash,server,ref,users,model:'subword',recognitionMs,
+        ...selection,
         retries:DEFAULT_RETRIES,retryPolicy:RETRY_POLICY,maxSpinWordLength:MAX_SPIN_WORD_LENGTH,
         prepSamples,trace:!!opts.trace||stage==='pilot'};
     return {...body,version:hash(body)};
 }
 if(replay)assert(!opts.ids&&!opts.families&&!opts.grid&&!opts.from&&!opts.limit&&!opts.queue,'Replay uses the complete saved plan');
 const plan=replay?check(read(manifest)):makePlan();
-const blocksPerArm=preview?users.length*(stage==='pilot'?1:12):plan.jobs.length;
-const perArm=preview?blocksPerArm*(stage==='pilot'?2:10):plan.jobs.reduce((n,j)=>n+j.phrases.length,0);
+const blocksPerProfile=preview?{pilot:1,screen:12,confirm:300}[stage]:plan.jobs.length/users.length;
+const pairs=plan.arms.reduce((n,a)=>n+(a.profiles??users).length,0);
+const expected=pairs*blocksPerProfile;
+const perProfile=blocksPerProfile*(plan.stage==='pilot'?2:10);
 const counts=Object.fromEntries(families.map(f=>[f,plan.arms.filter(a=>a.family===f).length]));
-const expected=plan.arms.length*blocksPerArm;
 if(preview)console.log('Counts only. Run npm run sim:prepare for a versioned study plan.');
-console.log({stage:plan.stage,counts,settings:plan.arms.length,perArm,matchedTrials:perArm*plan.arms.length,
+console.log({stage:plan.stage,counts,settings:plan.arms.length,
+    ...(plan.assignments?{pairs,perProfile}:{perArm:perProfile*users.length}),matchedTrials:perProfile*pairs,
     rcsPrepSamples:prepSamples,blocks:expected,...(!preview&&{version:plan.version})});
 if(mode==='plan')process.exit(0);
 const concurrency=Number(opts.concurrency), limit=Number(opts.limit??expected);
@@ -145,6 +155,7 @@ const cachePath=base+'/predictions.sqlite';
 const queue=opts.queue?read(opts.queue):null;
 const allTasks=new Map();
 for(const arm of plan.arms)for(const job of plan.jobs){
+    if(arm.profiles&&!arm.profiles.includes(job.user))continue;
     const key=[arm.id,job.user,job.replicate,job.block];
     allTasks.set(JSON.stringify(key),{key,arm,job});
 }

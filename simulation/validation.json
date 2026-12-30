@@ -1,0 +1,50 @@
+{
+  "grouped": {
+    "shared": "grouped3-l1-w3-u0.01",
+    "A": "grouped3-l5-w5-u0.01",
+    "B": "grouped3-l2-w5-u0.01",
+    "C": "grouped3-l1-w3-u0",
+    "D": "grouped3-l4-w5-u0.01",
+    "F": "grouped3-l1-w3-u0.01"
+  },
+  "likely": {
+    "shared": "likely6-l1-w3-u0.01",
+    "A": "likely6-l5-w5-u0.01",
+    "B": "likely6-l4-w5-u0.01",
+    "C": "likely4-l1-w3-u0",
+    "D": "likely6-l4-w5-u0.01",
+    "F": "likely6-l1-w3-u0.01"
+  },
+  "eowfull": {
+    "shared": "eowfull-default-l2-w5-u0.01",
+    "A": "eowfull-default-l7-w7-u0.01",
+    "B": "eowfull-default-l2-w8-u0.01",
+    "C": "eowfull-default-l1-w3-u0.01",
+    "D": "eowfull-default-l7-w7-u0.1",
+    "F": "eowfull-default-l2-w5-u0.01"
+  },
+  "spin": {
+    "shared": "spin4x1-l2-w5-u0.01",
+    "A": "spin4x1-l5-w5-u0.01",
+    "B": "spin4x1-l7-w7-u0.1",
+    "C": "spin4x1-l1-w3-u0.01",
+    "D": "spin4x2-l7-w7-u0.01",
+    "F": "spin4x1-l1-w3-u0.01"
+  },
+  "spinx": {
+    "shared": "spinx4x1-l2-w3-u0.01",
+    "A": "spinx4x3-l7-w7-u0.01",
+    "B": "spinx4x1-l4-w5-u0.01",
+    "C": "spinx3x2-l1-w3-u0.01",
+    "D": "spinx4x2-l5-w5-u0.01",
+    "F": "spinx4x1-l1-w3-u0.01"
+  },
+  "rcs": {
+    "shared": "rcs7-s16-x400",
+    "A": "rcs7-s20-x200",
+    "B": "rcs7-s16-x200",
+    "C": "rcs7-s10-x200",
+    "D": "rcs7-s20-x0",
+    "F": "rcs7-s14-x200"
+  }
+}

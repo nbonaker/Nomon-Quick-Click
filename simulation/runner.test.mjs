@@ -5,18 +5,62 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import {createOneClickEngine} from '../js/oneclick/engine/index.mjs';
-import {generate,pilotIds,families,spinXVariants} from './design.mjs';
+import {generate,pilotIds,families,spinXVariants,assignedArms} from './design.mjs';
 import {schedule,users,hasInputs,hash,distance} from './input.mjs';
 import {simulateQuickClickTrial} from './quickclick.mjs';
 import {clickSampler} from './click-sampler.mjs';
 import {settings,simulateScan} from './rcs.mjs';
 import {payload} from './cache.mjs';
 import {runBlock} from './trial.mjs';
-import {frontier,report} from './report.mjs';
+import {frontier,report,reportAssignments} from './report.mjs';
 
 const grid=JSON.parse(readFileSync(new URL('grid.json',import.meta.url)));
 const arms=generate(grid);
 const start={type:'initialize',time:0};
+
+test('the validation grid schedules 30 shared and 27 additional profile choices once each',()=>{
+    const choices=JSON.parse(readFileSync(new URL('validation.json',import.meta.url)));
+    const selected=assignedArms(grid,choices,users);
+    assert.equal(selected.length,31);
+    const pairs=selected.flatMap(a=>a.profiles.map(user=>a.id+'/'+user));
+    assert.equal(pairs.length,57);
+    assert.deepEqual(new Set(pairs),new Set(Object.values(choices).flatMap(c=>
+        users.flatMap(u=>[c.shared+'/'+u,c[u]+'/'+u]))));
+    assert.equal(selected.filter(a=>a.profiles.length===users.length).length,6);
+    assert.deepEqual(selected.find(a=>a.id===choices.spin.C).profiles,['C','F']);
+    assert.throws(()=>assignedArms(grid,{spin:{...choices.spin,C:choices.rcs.C}},users),/Invalid setting/);
+    assert.throws(()=>assignedArms(grid,{spin:{shared:choices.spin.shared}},users),/Incomplete/);
+    assert.throws(()=>assignedArms(grid,{},users),/Empty/);
+});
+
+test('assignment reports pair the right settings and exclude all seeds of screened phrases',()=>{
+    const dir=mkdtempSync(join(tmpdir(),'quickclick-assigned-'));
+    const db=new DatabaseSync(':memory:');
+    db.exec('CREATE TABLE blocks(arm,user,rep,block,totals)');
+    const insert=db.prepare('INSERT INTO blocks VALUES (?, ?, ?, ?, ?)');
+    const [one,two]=arms.filter(a=>a.family==='likely');
+    const choices={shared:one.id,A:two.id,B:two.id,C:one.id,D:one.id,F:one.id};
+    const assignments={likely:choices}, selected=assignedArms(grid,assignments,users);
+    const jobs=users.flatMap(user=>[1,2].flatMap(block=>[1,2].map(replicate=>({user,block,replicate,phrases:[{}]}))));
+    const plan={arms:selected,assignments,jobs};
+    for(const a of selected)for(const {user,block,replicate} of jobs){
+        if(!a.profiles.includes(user))continue;
+        insert.run(a.id,user,replicate,block,JSON.stringify({phrases:1,referenceWords:1,referenceChars:10,
+            errors:block===1?1:0,chars:10,seconds:a.id===one.id?12:6,presses:5,exact:1,undos:0,
+            retries:0,misses:0,abandoned:0,spellings:1,requests:1}));
+    }
+    const compare=()=>{
+        reportAssignments(plan,db,dir,new Set([1]));
+        const [labels,...rows]=readFileSync(join(dir,'comparison.csv'),'utf8').trim().split('\n');
+        return rows.map(row=>Object.fromEntries(labels.split(',').map((key,i)=>[key,row.split(',')[i]])));
+    };
+    assert.deepEqual(compare().map(r=>[r.subset,r.strategy,+r.phrases,+r.wpm,+r.wer_pct,+r.presses_per_100_reference_characters]),[
+        ['all','shared',20,10,50,50],['all','personalized',20,14,50,50],
+        ['unscreened','shared',10,10,0,50],['unscreened','personalized',10,14,0,50]]);
+    db.prepare('DELETE FROM blocks WHERE arm=? AND user=? AND block=2').run(two.id,'A');
+    assert.deepEqual(compare().map(r=>r.strategy),['shared','shared']);
+    db.close();
+});
 
 test('QuickClick commits a matching literal and then a word-start prediction offline',async()=>{
     const phrase={reference:'a dog',seed:'demo'};

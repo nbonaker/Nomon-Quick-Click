@@ -55,3 +55,30 @@ export function spinXVariants(arms) {
             options:{...options,spinx:true},layouts:['spinx']};
     });
 }
+
+// A shared choice runs on every profile. A personal choice runs only on
+// the profiles that chose it. Schedule each (setting, profile) exactly once.
+export function assignedArms(grid,choices,users) {
+    const arms=generate(grid);
+    const byId=new Map([...arms,...spinXVariants(arms)].map(a=>[a.id,a]));
+    const selected=new Map();
+    assert(choices && Object.keys(choices).length,'Empty assignments');
+    for(const [family,row] of Object.entries(choices)){
+        assert(families.includes(family),'Unknown family '+family);
+        assert.deepEqual(Object.keys(row).sort(),['shared',...users].sort(),'Incomplete assignments for '+family);
+        for(const user of ['shared',...users]){
+            assert.equal(byId.get(row[user])?.family,family,'Invalid setting for '+family+' / '+user);
+        }
+        const arm=byId.get(row.shared);
+        selected.set(arm.id,{...arm,profiles:[...users]});
+    }
+    for(const row of Object.values(choices)){
+        for(const user of users){
+            const id=row[user];
+            if(id===row.shared)continue;
+            if(!selected.has(id))selected.set(id,{...byId.get(id),profiles:[]});
+            selected.get(id).profiles.push(user);
+        }
+    }
+    return [...selected.values()];
+}

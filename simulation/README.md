@@ -87,6 +87,20 @@ npm run sim -- confirm --from scan-v1 --name scan-confirm-v1
 
 Use `--grid FILE` for another grid or `--ids ID1,ID2` to select specific settings. With confirmation, IDs refer to the source screen. Use `--trace` to retain full actions. Traces can be large.
 
+## Compare shared and personalized settings
+
+The [December choices](validation.json) freeze the [three-metric shortlist](FIXES.md#retiring-top5-and-top6) before confirmation. Each family has one shared ID and one ID per profile. The shared choice runs on all five profiles. Each personal choice runs only on the profiles that selected it. Matching choices share the same trial rows.
+
+```sh
+npm run sim -- plan --stage confirm --assignments simulation/validation.json
+npm run sim -- confirm --name validation --assignments simulation/validation.json --parallel --concurrency 8
+npm run sim -- verify --name validation --parallel
+```
+
+Use `--assignments` with the current grid and a fresh study name. It uses explicit IDs independently of the archived runner and its automatic two-metric confirmation list. The plan records the choices, profile assignments, schedule and source fingerprint. The December list has 31 IDs across six families. There are 30 shared and 27 additional personalized setting/profile pairs. Each pair receives the same 300 development phrases and ten seeds, for **171,000 trials in 17,100 blocks**. This includes 6,840 screening trials, recomputed once. Only prediction replies can be reused across studies.
+
+For this comparison, read `comparison.csv` for the two strategies in each family and `profiles.csv` for their individual results. Both include WPM, WER and presses per 100 reference characters. The `all` subset covers all 300 development phrases. The `unscreened` subset excludes all seeds of the 60 screening phrases, leaving 240 development phrases. Neither subset uses the held-out 700. Aggregates require complete results for all five profiles. Compare each profile's two rows at the same subset, including identical rows where the choices coincide. Check `unresolved.json` and the offline replay before interpreting results.
+
 ## Shared QuickClick defaults
 
 The [browser defaults](../README.md#setting-letter-and-word-clock-speeds) use the corrected December screen after [selecting EOW Full](FIXES.md#eow-selection-after-the-december-screen) and [consolidating the ranked layouts](FIXES.md#retiring-top5-and-top6). For each layout, keep settings within 2% of the fastest mean WPM across the five profiles. Choose the lowest unrounded WER, then the fewest presses per 100 reference characters, then higher WPM. Use the full screening results for this choice. The two-metric confirmation shortlist can omit the lower-effort setting when two settings have equal WER.

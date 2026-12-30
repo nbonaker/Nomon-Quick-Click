@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {writeFileSync,renameSync} from 'node:fs';
-import {users} from './input.mjs';
+import {users,schedule} from './input.mjs';
 import {empty,add} from './trial.mjs';
 
 export function write(path,data){
@@ -30,7 +30,66 @@ export function frontier(rows){
         y.wpm>=x.wpm && y.wer_pct<=x.wer_pct && (y.wpm>x.wpm || y.wer_pct<x.wer_pct)));
 }
 
+function aggregate(arm,individual,totals){
+    const summary=metrics(arm,'shared',totals);
+    for(const field of ['wpm','reference_wpm']){
+        summary[field]=individual.reduce((n,row)=>n+row[field],0)/individual.length;
+    }
+    return summary;
+}
+
+// The screened choices are frozen. Pool each strategy across the same five
+// profiles, without treating a personal setting as a new shared candidate.
+export function reportAssignments(plan,db,dir,screenBlocks){
+    const unresolved=[],profiles=[],comparison=[];
+    const select=db.prepare('SELECT rep,block,totals FROM blocks WHERE arm=? AND user=? ORDER BY rep,block');
+    const sums=new Map();
+    for(const arm of plan.arms)for(const user of arm.profiles){
+        const buckets={all:empty(),unscreened:empty()};
+        for(const {rep,block,totals} of select.iterate(arm.id,user)){
+            const row=JSON.parse(totals);
+            if(row.failure){
+                unresolved.push({id:arm.id,user,rep,block,...row.failure});
+                continue;
+            }
+            add(buckets.all,row);
+            if(!screenBlocks.has(block))add(buckets.unscreened,row);
+        }
+        sums.set(arm.id+'/'+user,buckets);
+    }
+    const effort=t=>100*t.presses/t.referenceChars;
+    for(const subset of ['all','unscreened']){
+        const expected=plan.jobs.filter(j=>j.user===users[0]&&(subset==='all'||!screenBlocks.has(j.block)))
+            .reduce((n,j)=>n+j.phrases.length,0);
+        if(!expected)continue;
+        for(const [family,choices] of Object.entries(plan.assignments)){
+            for(const strategy of ['shared','personalized']){
+                const all=empty(),individual=[];
+                for(const user of users){
+                    const id=choices[strategy==='shared'?'shared':user];
+                    const t=sums.get(id+'/'+user)[subset];
+                    if(t.phrases!==expected)continue;
+                    const row=metrics(plan.arms.find(a=>a.id===id),user,t);
+                    profiles.push({subset,strategy,...row,presses_per_100_reference_characters:effort(t)});
+                    individual.push(row);
+                    add(all,t);
+                }
+                if(individual.length!==users.length)continue;
+                assert(individual.every(r=>r.words===individual[0].words));
+                const arm={family,id:strategy==='shared'?choices.shared:'per-profile',layouts:[]};
+                const {layouts,user,...row}=aggregate(arm,individual,all);
+                comparison.push({subset,strategy,...row,presses_per_100_reference_characters:effort(all)});
+            }
+        }
+    }
+    write(dir+'/unresolved.json',unresolved);
+    csv(dir+'/profiles.csv',profiles);
+    csv(dir+'/comparison.csv',comparison);
+    console.log('Reported',comparison.length,'strategy results and',unresolved.length,'unresolved blocks in',dir);
+}
+
 export function report(plan,db,dir){
+    if(plan.assignments)return reportAssignments(plan,db,dir,new Set(schedule('screen').map(j=>j.block)));
     const perUser=[],shared=[],unresolved=[];
     const select=db.prepare('SELECT user,rep,block,totals FROM blocks WHERE arm=? ORDER BY user,rep,block');
     const expected=plan.jobs.reduce((n,j)=>n+j.phrases.length,0)/users.length;
@@ -55,11 +114,7 @@ export function report(plan,db,dir){
         perUser.push(...individual);
         if(individual.length!==users.length)continue;
         assert(individual.every(r=>r.words===individual[0].words));
-        const aggregate=metrics(arm,'shared',all);
-        for(const field of ['wpm','reference_wpm']){
-            aggregate[field]=individual.reduce((n,row)=>n+row[field],0)/users.length;
-        }
-        shared.push(aggregate);
+        shared.push(aggregate(arm,individual,all));
     }
     write(dir+'/unresolved.json',unresolved);
     if(!processed){console.log('No fully processed configurations yet.');return;}

@@ -5,7 +5,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import {createOneClickEngine} from '../js/oneclick/engine/index.mjs';
-import {generate,pilotIds,repeatVariants} from './design.mjs';
+import {generate,pilotIds,families,spinXVariants} from './design.mjs';
 import {schedule,users,hasInputs,hash,distance} from './input.mjs';
 import {simulateQuickClickTrial} from './quickclick.mjs';
 import {clickSampler} from './click-sampler.mjs';
@@ -33,28 +33,41 @@ test('QuickClick commits a matching literal and then a word-start prediction off
     assert.equal(result.retries,0);
 });
 
-test('follow-up screen matches all original EOW and Spin settings at each weight',()=>{
-    const variants=repeatVariants(arms);
-    assert.equal(arms.length,812);
-    assert.equal(variants.length,432);
+test('the pilot and screen use only EOW Full with standard phases',()=>{
+    assert.equal(arms.length,788);
+    assert(!families.includes('eow'));
+    assert.throws(()=>generate({...grid,eowPhases:['default','letter','word','both']}),/phase sweep was retired/);
+    const eow=arms.filter(a=>a.options?.eow);
+    assert.equal(eow.length,24);
+    assert.deepEqual(eow.filter(a=>pilotIds.includes(a.id)).map(a=>a.id),['eowfull-default-l2-w5-u0']);
+    assert.deepEqual(eow.map(a=>a.id),grid.speedPairs.flatMap(([l,w])=>
+        grid.uniformWeights.map(u=>'eowfull-default-l'+l+'-w'+w+'-u'+u)));
+    for(const a of eow){
+        assert.equal(a.family,'eowfull');
+        assert.deepEqual(a.layouts,['eowfull']);
+        assert.equal(a.options.letterPhase,undefined);
+        assert.equal(a.options.wordPhase,undefined);
+        const first=createOneClickEngine(a.options).dispatch(start);
+        assert.equal(first.snapshot.eow.repeat,'full');
+    }
+});
+
+test('the optional SpinX screen matches every Spin setting at each weight',()=>{
+    const variants=spinXVariants(arms);
+    assert.equal(variants.length,384);
+    assert.equal(new Set([...arms,...variants].map(a=>a.id)).size,1172);
     const all=new Map(arms.map(a=>[a.id,a]));
     for(const weight of [0.01,0,0.1]){
         const subset=variants.filter(a=>a.options.uniformWeight===weight);
-        assert.equal(subset.filter(a=>a.family==='eowfull').length,16);
         assert.equal(subset.filter(a=>a.family==='spinx').length,128);
     }
     for(const variant of variants){
-        const original=all.get(variant.id.replace(/^spinx/,'spin').replace(/^eowfull-/,'eow-'));
-        const {repeat,spinx,...options}=variant.options;
+        const original=all.get(variant.id.replace(/^spinx/,'spin'));
+        const {spinx,...options}=variant.options;
         const engine=createOneClickEngine(variant.options);
         const first=engine.dispatch(start);
-        if(variant.family==='eowfull'){
-            assert.equal(first.snapshot.eow.repeat,'full');
-            assert.deepEqual(options,original.options);
-        }else{
-            assert.equal(first.snapshot.spin.search,'explicit');
-            assert.deepEqual({...options,spin:true,spinSearch:'top2-half'},original.options);
-        }
+        assert.equal(first.snapshot.spin.search,'explicit');
+        assert.deepEqual({...options,spin:true,spinSearch:'top2-half'},original.options);
         assert.deepEqual(payload(first.effects[0]),payload(createOneClickEngine(original.options).dispatch(start).effects[0]));
     }
 });
@@ -70,8 +83,6 @@ test('screen is nested in confirmation with the same dev phrases, blocks and dra
     assert(screen.every(j=>new Set(j.phrases.map(p=>p.difficulty)).size===10));
     for(const j of screen)assert.deepEqual(j,confirm.find(x=>x.user===j.user&&x.replicate===j.replicate&&x.block===j.block));
     assert.equal(arms.filter(a=>pilotIds.includes(a.id)).length,9);
-    assert(!arms.some(a=>a.options?.letterPhase && a.options.rotateIndex!==2));
-    assert(!arms.some(a=>a.options?.wordPhase && a.options.wordRotateIndex!==5));
     assert.equal(arms.filter(a=>a.layouts.includes('top5')).length,grid.speedPairs.length*grid.uniformWeights.length);
 });
 

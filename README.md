@@ -128,6 +128,8 @@ In two-switch mode, the **Enter** and **Space** labels appear above their respec
 
 At a word boundary, the list beside **More** previews up to four additional predictions in menu order. Select **More** to choose one of them.
 
+To match the [current simulation](simulation/FIXES.md#eow-selection-after-the-december-screen), use [EOW Full with standard clock phases](https://quickclick.imagineville.org/?layout=eow&repeat=full&switches=2). The browser still supports Prefix and the experimental phase shifts for reproducing earlier comparisons.
+
 [EOW](https://quickclick.imagineville.org/?layout=eow) uses Local Hybrid to place the letter hands as soon as you press Space. TextSlinger still uses the sentence and your presses to predict words. To try [the previous EOW letter placement](https://quickclick.imagineville.org/?layout=eow&letterModel=bigram), add `letterModel=bigram`.
 
 To try the experimental [Bonaker letter timing at speeds 2 and 5](https://quickclick.imagineville.org/?layout=eow&switches=2&letterSpeed=2&wordSpeed=5&letterPhase=bonaker) after deployment, add `letterPhase=bonaker` to EOW at letter speed 2 with two switches or tap and hold. This gives the most likely letter more time to reach noon. All letter hands move together, keeping their relative spacing. The first noon crossing for the highest-ranked letter is 3.98 seconds after placement at word start, 4.18 seconds during spelling and 3.54 seconds during **Spell again**. You can press on any crossing. Other letter speeds, alternating focus and URLs without this option retain the original phases.

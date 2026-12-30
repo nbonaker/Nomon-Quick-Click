@@ -9,7 +9,7 @@ Run these commands at the repository root. The simulator uses Node's built-in SQ
 ```sh
 npm run test:sim
 npm run sim -- plan
-npm run sim -- plan --families eowfull,spinx
+npm run sim -- plan --families eowfull
 npm run sim -- --help
 ```
 
@@ -40,33 +40,35 @@ A live run sends text and input evidence to the TextSlinger subword service spec
 
 ```sh
 npm run sim -- plan --stage pilot
-npm run sim -- pilot --name pilot-v1
-npm run sim -- verify --name pilot-v1
-npm run sim -- report --name pilot-v1
+npm run sim -- pilot --name pilot-full
+npm run sim -- verify --name pilot-full
+npm run sim -- report --name pilot-full
 ```
 
 The pilot runs nine settings on two phrases per profile, with action traces. Use it to check the pipeline. If a complete local prediction cache already exists, add `--offline` to the pilot command. A missing cached request stops an offline run. `verify` always replays the entire saved plan offline and compares the trial rows, digests and totals. `report` rebuilds summaries from saved blocks without rerunning trials.
 
-For an independent check against the December recovery pilot, compare the four reports with the [archived checksums](pilot.sha256). This check assumes the same prediction replies and default pilot settings.
+Compare the four reports with the [EOW Full pilot checksums](pilot.sha256). This check assumes the same prediction replies and default pilot settings. The earlier Prefix pilot has different checksums, available at `1c63870:simulation/pilot.sha256`.
 
 ```sh
-(cd test-results/layout-optimization/pilot-v1 && shasum -a 256 -c ../../../simulation/pilot.sha256)
+(cd test-results/layout-optimization/pilot-full && shasum -a 256 -c ../../../simulation/pilot.sha256)
 ```
 
 ## Screen and confirm settings
 
-The [grid](grid.json) defines the settings. In [design.mjs](design.mjs), Original and Top share a simulated condition at each per-letter cap. Likely with five slots also represents Top5. The simulation cannot measure visual search differences between these aliases. EOW Full and SpinX reuse the corresponding EOW and Spin settings.
+The [grid](grid.json) defines the settings. In [design.mjs](design.mjs), Original and Top share a simulated condition at each per-letter cap. Likely with five slots also represents Top5. The simulation cannot measure visual search differences between these aliases. SpinX is an optional follow-up using the same settings as Spin.
+
+**EOW Full with standard clock phases** is the only EOW condition in new pilots and screens. It retains evidence from the unrepeated letters during respelling. Use `--families eowfull` for its 24 settings, covering eight speed pairs and three uniform weights. The IDs remain `eowfull-default-…`. Remove `eowPhases` from custom grids. See the [decision and supporting results](FIXES.md#eow-selection-after-the-december-screen) for the earlier Prefix and shifted conditions.
 
 | Screen | Settings | Matched phrase trials |
 | --- | ---: | ---: |
-| Default, including 140 RCS settings | 812 | 487,200 |
-| EOW Full and SpinX follow-up | 432 | 259,200 |
-| Combined | 1,244 | 746,400 |
+| Default, including EOW Full and 140 RCS settings | 788 | 472,800 |
+| SpinX follow-up | 384 | 230,400 |
+| Combined | 1,172 | 703,200 |
 
 Preview the entire comparison without contacting the server.
 
 ```sh
-npm run sim -- plan --families grouped,likely,top6,eow,spin,rcs,eowfull,spinx
+npm run sim -- plan --families grouped,likely,top6,eowfull,spin,rcs,spinx
 ```
 
 For a smaller example, run seven RCS blocks, resume the same study, then inspect the size of the confirmation run.

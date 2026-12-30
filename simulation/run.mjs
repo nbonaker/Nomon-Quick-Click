@@ -6,7 +6,7 @@ import {existsSync,readFileSync,readdirSync,mkdirSync} from 'node:fs';
 import {gzipSync,gunzipSync} from 'node:zlib';
 import {DEFAULT_RETRIES,RETRY_POLICY} from '../scripts/word-policy.mjs';
 import {schedule,users,timingHash,server,ref,hash,recognitionMs,prepSamples,hasInputs} from './input.mjs';
-import {generate,pilotIds,families,repeatVariants} from './design.mjs';
+import {generate,pilotIds,families,spinXVariants} from './design.mjs';
 import {connect} from './cache.mjs';
 import {runBlock} from './trial.mjs';
 import {report,write} from './report.mjs';
@@ -22,7 +22,7 @@ const {values:opts,positionals}=parseArgs({allowPositionals:true,options:{
 if(opts.help){
     console.log(`node simulation/run.mjs [plan|pilot|screen|confirm|report|verify]
   plan        Preview counts without sending predictions (default)
-  pilot       Check all families on two development phrases per profile
+  pilot       Check the default families on two development phrases per profile
   screen      Compare settings on 60 phrases and two matched seeds
   confirm     Retest the screen frontiers on all 300 phrases and ten seeds
   report      Rebuild CSVs from the saved blocks
@@ -31,7 +31,7 @@ if(opts.help){
   --name NAME       Study directory under test-results/layout-optimization
   --stage STAGE     Plan a pilot, screen or confirmation
   --grid FILE       Override grid.json for a pilot or screen
-  --families LIST   Comma-separated grouped,likely,top6,eow,spin,rcs,eowfull,spinx
+  --families LIST   Comma-separated ${families.join(',')} (SpinX is opt-in)
   --ids LIST        Comma-separated configuration IDs
   --from NAME       Source screen for confirmation (default screen)
   --limit N         Stop after N additional blocks. Repeat the command to resume.
@@ -91,10 +91,11 @@ function makePlan(){
     }else{
         arms=generate(read(opts.grid??'simulation/grid.json'));
         if(stage==='pilot'&&!opts.ids&&!opts.grid)arms=arms.filter(a=>pilotIds.includes(a.id));
-        if(opts.families||opts.ids)arms.push(...repeatVariants(arms));
+        if(opts.families||opts.ids)arms.push(...spinXVariants(arms));
     }
     if(opts.families){
         const filter=opts.families.split(',');
+        assert(!filter.includes('eow'),'EOW Prefix was retired. Use --families eowfull for full evidence and standard phases.');
         assert(filter.every(f=>families.includes(f)),'Unknown layout family');
         arms=arms.filter(a=>filter.includes(a.family));
     }

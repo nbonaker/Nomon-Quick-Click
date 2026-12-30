@@ -64,6 +64,44 @@ The audit covered all 8,394 previously scored RCS blocks. Of 1,343,040 preparati
 
 The corrected baseline retained 48,714 blocks byte for byte and replaced six, giving 48,720 scored blocks. The additional settings changed neither the shared nor individual speed–error frontiers. The follow-up added 25,920 blocks for EOW Full and SpinX. There were no unresolved blocks in the combined screen.
 
+## EOW selection after the December screen
+
+**Decision, December 30, 2026.** Keep EOW Full with standard letter, word and menu phases for future optimization. Retire EOW Prefix and both optional Bonaker phase shifts, including the combined shift. The five Bonaker timing profiles and the preparation model still apply to every QuickClick layout.
+
+The evidence comes from the corrected development screen. Each setting used the same 60 phrases, two seeds and five profiles. These are simulation results on a small tuning set. They do not establish a user preference or a held-out performance difference.
+
+### Respelling evidence
+
+After **Spell again**, both variants combine the old and new evidence at each repeated position. Starting with the first repeated letter, Full also uses the earlier evidence at positions still to come. Prefix ignores those positions until the user reaches them.
+
+We compared the two modes at each of eight speed pairs and three uniform click weights with standard phases. Counts below use the shared results. Each row represents eight matched comparisons.
+
+| Uniform weight | Full faster | Full used fewer presses | Full lower WER | Same WER | Prefix lower WER |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 0% | 7 | 7 | 0 | 0 | 8 |
+| 1% | 8 | 8 | 5 | 3 | 0 |
+| 10% | 8 | 8 | 4 | 4 | 0 |
+
+Prefix had an accuracy advantage at 0% uniform weight. Once settings could vary, every Prefix setting had a Full alternative at least as good on all three measures and strictly better on at least one. We maximized WPM and minimized WER and presses per 100 reference characters, including spaces and correction presses. This held for the shared results and each profile separately, with or without the shifted conditions. This three-measure check informed the EOW decision. The [runner's confirmation rule](README.md#screen-and-confirm-settings) still uses WPM and WER.
+
+### Starting phases
+
+The optional shifts rotate clocks together to change when they first reach noon. The letter shift was fitted at letter speed 2. The prediction and menu shifts were fitted at word speed 5. We paired each shifted setting with the standard phases at the same speeds, uniform weight and respelling mode. The table shows the mean relative change in shared WPM across pairs.
+
+| Shift | Matched pairs | Mean WPM change |
+| --- | ---: | ---: |
+| Letters | 18 | +0.266% |
+| Predictions and menu | 24 | −0.003% |
+| Both | 6 | +0.258% |
+
+No pair changed WER or total presses. The small changes in entry rate did not justify a separate timing option for EOW.
+
+### Using the archived results
+
+The original screen remains intact. For a comparison under the new design, exclude all 48 `eow-` settings and the 24 shifted `eowfull-` settings **before** computing frontiers. Keep all 24 `eowfull-default-` settings and every other family. That leaves 1,172 settings and 703,200 matched trials including SpinX. Retaining the same IDs lets us use the existing measurements without rerunning them.
+
+Commit `1c63870` contains the previous grid and pilot checksums. Use the original frozen runner and cache to verify historical studies. The browser still supports `repeat=prefix`, `letterPhase=bonaker` and `wordPhase=bonaker` for comparison.
+
 ## Modeling choices to hold fixed in comparisons
 
 - **Participants.** A, B, C, D and F are modeled separately. E did not perform text entry. G was left out of this comparison because of much greater timing variability. Aggregate results describe this selected group.
@@ -71,6 +109,6 @@ The corrected baseline retained 48,714 blocks byte for byte and replaced six, gi
 - **Preparation.** Estimate time to acquire a different clock separately from offset filtering. There are 1,132 letter and 739 prediction transitions. For each eligible transition, readiness is modeled uniformly between the previous and selected noon crossings, with a lower bound of zero. [QuickClick](input.mjs) integrates over opportunities missed before readiness. RCS uses 16 stratified preparation draws and aims for the middle of row and column highlights.
 - **Calibration and phases.** QuickClick starts each block with mean delay 50 ms and standard deviation 120 ms. Committed words train the model. Undoing a word reverses its update. Text and Undo history reset per phrase. Calibration carries across the block. The [grid](grid.json) varies the uniform component of the click likelihood across 0%, 1% and 10%. All QuickClick families use the local Hybrid letter model.
 - **Latency.** The initial menu is ready. Each subsequent prediction refresh uses a fixed 200 ms delay, which can overlap preparation. Parallel Spin requests count as one batch. The [driver](./quickclick.mjs) fetches EOW's separate complete search only if needed and assumes it is ready at menu entry. Estimated WPM excludes live server load. Request counts therefore cannot predict production throughput.
-- **Recognition.** All layouts use subword search at 8/320. Ordinary QuickClick requests ask for up to 200 candidates, folded Spin and separate EOW complete searches up to seven. RCS requests the configured display count. The cache distinguishes these requests. EOW Full and SpinX retain the previously typed suffix while respelling. Standard EOW uses only the repeated prefix for recognition.
+- **Recognition.** All layouts use subword search at 8/320. Ordinary QuickClick requests ask for up to 200 candidates, folded Spin and separate EOW complete searches up to seven. RCS requests the configured display count. The cache distinguishes these requests. EOW Full and SpinX retain the previously typed suffix while respelling.
 
 When changing any of these choices, give the study a fresh name and compare matched trials. Keep the old plan, code and prediction cache with the original results.

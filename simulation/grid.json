@@ -3,7 +3,6 @@
   "uniformWeights": [0, 0.01, 0.1],
   "wordsPerLetter": [1,2,3],
   "likelyCounts": [1,2,3,4,5,6],
-  "eowPhases": ["default","letter","word","both"],
   "spinCompletions": [1,2,3,4],
   "spinComplete": [1,2,3,4],
   "scanCounts": [1,2,3,4,5,6,7],

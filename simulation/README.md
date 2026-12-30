@@ -87,6 +87,26 @@ npm run sim -- confirm --from scan-v1 --name scan-confirm-v1
 
 Use `--grid FILE` for another grid or `--ids ID1,ID2` to select specific settings. With confirmation, IDs refer to the source screen. Use `--trace` to retain full actions. Traces can be large.
 
+## Shared QuickClick defaults
+
+The [browser defaults](../README.md#setting-letter-and-word-clock-speeds) use the corrected December screen after [retiring Prefix and shifted phases](FIXES.md#eow-selection-after-the-december-screen). For each layout, keep settings within 2% of the fastest mean WPM across the five profiles. Choose the lowest unrounded WER, then the fewest presses per 100 reference characters, then higher WPM. Use the full screening results for this choice. The two-metric confirmation shortlist can omit the lower-effort setting when two settings have equal WER.
+
+| Browser layout | Shared configuration | WPM | WER | Presses per 100 reference characters |
+| --- | --- | ---: | ---: | ---: |
+| Original and Top | `grouped3-l1-w3-u0.01` | 3.811 | 0.352% | 51.59 |
+| Top5 | `likely5-l2-w3-u0.01` | 4.180 | 0.440% | 48.25 |
+| Top6 | `top6-l1-w3-u0.01` | 4.086 | 0.352% | 48.22 |
+| Likely | `likely6-l1-w3-u0.01` | 4.248 | 0.374% | 46.73 |
+| EOW Full | `eowfull-default-l2-w5-u0.01` | 4.130 | 0.000% | 50.45 |
+| Spin | `spin4x1-l2-w5-u0.01` | 4.273 | 0.132% | 48.76 |
+| SpinX | `spinx4x1-l2-w3-u0.01` | 4.102 | 0.132% | 49.15 |
+
+Top5 has a fixed count, so its comparison uses only five-prediction Likely settings. Original and Top share the same simulated selection policy. Each row covers 600 matched phrase trials and 23,410 reference characters, including spaces. These defaults are provisional. The simulations used two switches and development phrases. The browser also applies these defaults to the one-switch modes. The study grid continues to set speeds, prediction counts and uniform weights explicitly.
+
+## Shared RCS defaults
+
+The same selection rule across 140 predictive RCS settings chose `rcs7-s16-x400` with seven predictions, scan speed 16 and 400 ms of extra delay. It achieved 3.147 WPM, 0.396% WER and 90.52 presses per 100 reference characters on the development screen. In the [browser](../js/rowcol/config.js), extra delay decreases as the slider increases, so 400 ms corresponds to **First Row Scan Speed 8**. The simulation grid still tests all 140 settings.
+
 ## Resume safely
 
 Each completed block is saved in a single SQLite transaction. Repeat the command with the same study name and settings to resume. An interrupted block runs again. A new plan needs a new study name if the source, inputs, configuration or trace options change. Moving the runner to `simulation/` changed its source fingerprint. Existing prediction caches still work. For studies started before the move, use the corresponding frozen code and cache to resume or replay them.

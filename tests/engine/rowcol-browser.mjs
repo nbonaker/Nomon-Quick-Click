@@ -69,6 +69,16 @@ export async function checkRowColumn(browser, origin) {
     try {
         await open('');
         await check(7,'',initial);
+        for (const [id,value] of [['speed_slider','16'],['extra_delay_slider','8']]) {
+            assert.equal(await page.locator('#'+id).inputValue(),value);
+            assert.equal(await page.locator('#'+id+'_value').textContent(),value);
+        }
+        const intervalMs = () => page.evaluate(() => Math.round(1000*(rcs.next_scan_time-rcs.prev_scan_time)));
+        assert.equal(await intervalMs(),1038); // Prediction row includes 400 ms extra.
+        await space();
+        assert.equal(await intervalMs(),1038); // First item in the row.
+        await step();
+        assert.equal(await intervalMs(),638);
         assert.ok(await page.locator('#prediction-metrics').isVisible());
         const [model,mean,max] = await metrics();
         assert.equal(model,'subword');

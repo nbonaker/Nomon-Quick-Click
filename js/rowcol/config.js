@@ -3,14 +3,16 @@ for (var i=0; i < 21; i++){
     scan_delay_li.push(2*Math.exp((-i)/14));
 }
 
-export var default_scan_delay_index = 1;
+// Shared RCS setting rcs7-s16-x400 from the development screen.
+export var default_scan_delay_index = 16;
 
 export var extra_delay_li = [];
 for (var k=0; k < 11; k++){
     extra_delay_li.push(0.2*(10-k));
 }
 
-export var default_extra_delay_index = 1;
+// The slider runs in reverse. Index 8 adds 400 ms to the first highlight.
+export var default_extra_delay_index = 8;
 
 export var scan_abort_count = 2;
 

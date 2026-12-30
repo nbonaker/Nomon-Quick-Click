@@ -721,7 +721,10 @@ async function checkTopLayout(browser, layoutName) {
   assert.equal(report.layout,layoutName);
   assert.equal(report.words_per_letter,null);
   assert.equal(report.likely_count,likely ? 4 : null);
-  if (likely) assert.deepEqual(report.actions.map(a=>a.enter_clock_count),[4,6]);
+  // Archived URLs ignore words=1 and keep their original counts, speeds and report labels.
+  assert.deepEqual(report.actions.map(a=>a.enter_clock_count),likely ? [4,6] : [atStart,midWord+1]);
+  assert.deepEqual(await page.evaluate(()=>[trialDriver.keyboard.rotate_index,trialDriver.keyboard.word_rotate_index]),
+   [top5 ? 2 : 1,3]);
   assert.equal(report.output,'z');
   assert.equal(report.simulation.words[0].outcome,'target-literal');
   assert.equal(report.simulation.enter_presses[0].selected_id,84);

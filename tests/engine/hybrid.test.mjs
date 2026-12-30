@@ -78,8 +78,8 @@ test('full prefixes distinguish hell from well and repeated unknown spellings re
     assert.deepEqual(model.scores([]),new HybridLetters(unigrams).scores([]));
 });
 
-test('Original, Top, Top5, Top6 and Likely use immediate seeded Hybrid with no implicit restarts', () => {
-    for (const layout of [{wordsPerLetter:1}, {wordsPerLetter:2}, {wordsPerLetter:3}, {top5:true}, {top6:true}, {likelyCount:3}]) {
+test('Original, Top and Likely use immediate seeded Hybrid with no implicit restarts', () => {
+    for (const layout of [{wordsPerLetter:1}, {wordsPerLetter:2}, {wordsPerLetter:3}, {likelyCount:5}, {likelyCount:6}, {likelyCount:3}]) {
         const options = {...layout,phaseSeed:23,rotateIndex:2};
         const engine = createOneClickEngine(options);
         assert.deepEqual(engine.getSnapshot(),createOneClickEngine({...options,letterModel:'hybrid'}).getSnapshot());

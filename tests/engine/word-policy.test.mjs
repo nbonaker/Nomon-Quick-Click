@@ -38,7 +38,7 @@ function trial(target, options, retries) {
 }
 
 test('a missed corrective Undo adds a word to remove, even when it equals the target', () => {
-    const {policy, press, start} = trial('boxes', {top5:true});
+    const {policy, press, start} = trial('boxes', {likelyCount:5});
     start();
     press('letter', undefined, ['boxes','pore']);
     assert.equal(press('choose', 1, ['cream']).text, 'pore ');
@@ -112,7 +112,7 @@ test('EOW opening the menu between Undo misses neither resets nor counts as a mi
 });
 
 test('a mistimed selection on the third letter-bearing pass stays in the text', () => {
-    const {policy, press, start} = trial('boxes', {top6:true});
+    const {policy, press, start} = trial('boxes', {likelyCount:6});
     start();
     for (let i = 0; i < 3; i++) {
         assert.equal(press('letter', undefined, ['boxes','pore']).attempt, i);
@@ -127,7 +127,7 @@ test('a mistimed selection on the third letter-bearing pass stays in the text', 
 });
 
 test('a missed Restore is corrected before the interrupted word resumes', () => {
-    const {policy, press, start, commit} = trial('dogs', {top5:true});
+    const {policy, press, start, commit} = trial('dogs', {likelyCount:5});
     start('cats');
     commit(0, 'dogs');
     assert.equal(press('choose', I.undo, ['fish']).text, '');
@@ -143,7 +143,7 @@ test('a missed Restore is corrected before the interrupted word resumes', () => 
 });
 
 test('clearing a last spelling by mistake records an omission without an extra pass', () => {
-    const {policy, press, start} = trial('boxes', {top5:true}, 0);
+    const {policy, press, start} = trial('boxes', {likelyCount:5}, 0);
     start();
     press('letter', undefined, ['boxes']);
     assert.equal(press('choose', I.undo).done, true);

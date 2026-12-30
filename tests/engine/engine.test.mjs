@@ -35,7 +35,7 @@ for(const trace of traces)test(`original parity: ${trace.name}`,()=>{
 });
 
 test('every QuickClick layout starts a word with 200 candidates and the same search budget', () => {
- for (const layout of [{wordsPerLetter:1}, {wordsPerLetter:2}, {wordsPerLetter:3}, {likelyCount:3}, {top5:true}, {top6:true}, {eow:true}, {spin:true}]) {
+ for (const layout of [{wordsPerLetter:1}, {wordsPerLetter:2}, {wordsPerLetter:3}, {likelyCount:3}, {likelyCount:5}, {likelyCount:6}, {eow:true}, {spin:true}]) {
   const engine=createOneClickEngine(layout);
   const [effect]=engine.dispatch({type:'initialize',time:0}).effects;
   const request=wordRequest(effect);
@@ -76,7 +76,7 @@ test('uniformWeight mixes each QuickClick letter once and preserves per-layout d
  for (const uniformWeight of [-0.1, 1.01, NaN, Infinity, null, '0.01']) {
   assert.throws(() => createOneClickEngine({uniformWeight}), /uniformWeight/);
  }
- for (const layout of [{wordsPerLetter:1}, {wordsPerLetter:3}, {likelyCount:3}, {top5:true}, {top6:true}, {eow:true}, {spin:true}]) {
+ for (const layout of [{wordsPerLetter:1}, {wordsPerLetter:3}, {likelyCount:3}, {likelyCount:5}, {likelyCount:6}, {eow:true}, {spin:true}]) {
   const press = options => {
    const engine=createOneClickEngine({...layout,...options});
    const [request]=engine.dispatch({type:'initialize',time:0}).effects;
@@ -165,7 +165,7 @@ test('learned offset also applies to Undo; rollback restores learning and bootst
  assert.equal(pressWithOffset(enabled, before.valid_word_indices[0], .23).last_selection.id, CLOCK_IDS.undo);
 });
 test('successive word Undos restore the exact calibration, including across a new branch', () => {
- for (const options of [{wordsPerLetter:1}, {top5:true}, {spin:true}]) {
+ for (const options of [{wordsPerLetter:1}, {likelyCount:5}, {spin:true}]) {
   const engine=createOneClickEngine({...options,initialDelay:{mu:.03,sigma2:.0025,n_samples:2}});
   const send = event => engine.dispatch({time:0,...event});
   function reply({effects}) {
@@ -331,7 +331,7 @@ test('wordsPerLetter caps the completions in one key and keeps the clock IDs',()
  for(const wordsPerLetter of [0,4,1.5])assert.throws(()=>createOneClickEngine({wordsPerLetter}),/wordsPerLetter/);
 });
 test('only the current spelling can enable Enter, including after a commit or Undo', () => {
- for (const config of [{wordsPerLetter:1},{wordsPerLetter:3},{top5:true},{top6:true},{likelyCount:3}]) {
+ for (const config of [{wordsPerLetter:1},{wordsPerLetter:3},{likelyCount:5},{likelyCount:6},{likelyCount:3}]) {
   const engine=createOneClickEngine({...config,commands:[{idle:true,label:'Settings'}]});
   const send=type=>engine.dispatch({type,time:engine.getSnapshot().words?.latest_time ?? 0});
   const reply=({wordRevision},text)=>engine.dispatch({type:'prediction-response',wordRevision,
@@ -370,7 +370,7 @@ test('only the current spelling can enable Enter, including after a commit or Un
  }
 });
 test('Undo uses a clock only while a spelling or committed word can be removed', () => {
- for (const layout of [{wordsPerLetter:1},{wordsPerLetter:3},{top5:true},{top6:true},{likelyCount:3}]) {
+ for (const layout of [{wordsPerLetter:1},{wordsPerLetter:3},{likelyCount:5},{likelyCount:6},{likelyCount:3}]) {
   const engine=offsetEngine({...layout,commands:[{idle:true,label:'Settings',preserveInput:true}]});
   const reply=()=>engine.dispatch({type:'prediction-response',time:engine.getSnapshot().words.latest_time,
    data:{prefix:['cat','sat','on'].map((text,i)=>({text,logprob:-i}))}}).snapshot;
@@ -408,8 +408,8 @@ test('Undo uses a clock only while a spelling or committed word can be removed',
   check(reply(),true);
  }
 });
-test('top5 ranks across both pools before applying a single limit and keeps the literal separate', () => {
- const engine = offsetEngine({top5:true, wordsPerLetter:1});
+test('Likely ranks across both pools before applying a single limit and keeps the literal separate', () => {
+ const engine = offsetEngine({likelyCount:5, wordsPerLetter:1});
  const reply = data => engine.dispatch({type:'prediction-response', time:0, data}).snapshot;
  const labels = s => s.valid_word_indices.map(id => s.words.clocks[id].label);
  const options = texts => texts.map((text,i) => ({text, logprob:-i}));
@@ -432,8 +432,8 @@ test('top5 ranks across both pools before applying a single limit and keeps the 
  assert.equal(allBest.best_words.length,5);
  assert.equal(pressWithOffset(engine,4,0).typed,'at ');
 });
-test('top5 keeps the literal clock even for a matching or missing prediction', () => {
- const engine = offsetEngine({top5:true});
+test('Likely keeps the literal clock even for a matching or missing prediction', () => {
+ const engine = offsetEngine({likelyCount:5});
  engine.dispatch({type:'space',time:0});
  const reply = best => engine.dispatch({type:'prediction-response', time:0, data:{best}}).snapshot;
  const empty = reply([]);
@@ -443,8 +443,19 @@ test('top5 keeps the literal clock even for a matching or missing prediction', (
  assert.deepEqual(one.valid_word_indices,[0,CLOCK_IDS.literal,CLOCK_IDS.undo]);
  assert.equal(pressWithOffset(engine,CLOCK_IDS.literal,0).typed,text+' ');
 });
-test('top6 offers three next words, then six ranked choices until commit or Undo', () => {
- const engine = offsetEngine({top6:true, wordsPerLetter:1});
+test('legacy Top5 and Top6 options replay the corresponding Likely presets', () => {
+ for (const [flag,likelyCount,likelyStartCount,rotateIndex] of [['top5',5,5,2],['top6',6,3,1]]) {
+  const legacy = createOneClickEngine({[flag]:true});
+  const likely = createOneClickEngine({likelyCount,likelyStartCount,rotateIndex,wordRotateIndex:3});
+  const data = {prefix:['the','they','there','then','this','thanks','more'].map((text,i)=>({text,logprob:-i}))};
+  for (const event of [{type:'initialize',time:0},{type:'prediction-response',time:0,data},
+                       {type:'space',time:1},{type:'prediction-response',time:1,data}]) {
+   assert.deepEqual(legacy.dispatch(event),likely.dispatch(event),flag);
+  }
+ }
+});
+test('the legacy Top6 preset limits Likely to three next words, then six until commit or Undo', () => {
+ const engine = offsetEngine({likelyCount:6, likelyStartCount:3, wordsPerLetter:1});
  const options = texts => texts.map((text,i) => ({text, logprob:-i}));
  const reply = data => engine.dispatch({type:'prediction-response', time:engine.getSnapshot().words.latest_time, data}).snapshot;
  const labels = state => state.valid_word_indices.map(id => state.words.clocks[id].label);
@@ -585,6 +596,10 @@ test('likely leaves distinct phases for all controls at the fastest speed and re
   assert.throws(()=>createOneClickEngine({likelyCount}),/likelyCount/);
  }
  for (const flag of ['top5','top6']) assert.throws(()=>createOneClickEngine({[flag]:true,likelyCount:4}),/likelyCount/);
+ assert.throws(()=>createOneClickEngine({likelyStartCount:3}),/likelyStartCount/);
+ for (const likelyStartCount of [0,1.5,7]) {
+  assert.throws(()=>createOneClickEngine({likelyCount:6,likelyStartCount}),/likelyStartCount/);
+ }
 });
 test('a command word offers its clock, and choosing it types nothing',()=>{
  const engine=offsetEngine({commands:[{word:'set',label:'Settings'}]});

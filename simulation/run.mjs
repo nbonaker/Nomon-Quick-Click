@@ -96,6 +96,7 @@ function makePlan(){
     if(opts.families){
         const filter=opts.families.split(',');
         assert(!filter.includes('eow'),'EOW Prefix was retired. Use --families eowfull for full evidence and standard phases.');
+        assert(!filter.some(f=>f==='top5'||f==='top6'),'Top5 and Top6 were retired. Use --families likely for fixed prediction counts.');
         assert(filter.every(f=>families.includes(f)),'Unknown layout family');
         arms=arms.filter(a=>filter.includes(a.family));
     }

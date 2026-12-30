@@ -96,11 +96,18 @@ function phaseAngle(group, id) {
 export function createOneClickEngine({spin = false, spinx = false,
     rotateIndex, wordRotateIndex,
     useClickOffset = keys.use_click_offset, wordsPerLetter = keys.n_pred, top5 = false, top6 = false,
-    likelyCount = null, eow = false, repeat, spinSearch, spinCompletions, spinComplete,
+    likelyCount = null, likelyStartCount, eow = false, repeat, spinSearch, spinCompletions, spinComplete,
     letterModel = defaultLetterModel, unigrams, letterPhase = null, phaseSeed = 0,
     uniformWeight, spinUniformWeight, wordPhase = null, commands = [], initialDelay} = {}) {
     const replay = letterModel === 'replay';
-    const speeds = config.defaultSpeeds(spinx ? 'spinx' : spin ? 'spin' : eow ? 'eow' : top5 ? 'top5' : 'inline');
+    const legacyLayout = top5 ? 'top5' : top6 ? 'top6' : null;
+    if (legacyLayout) {
+        if ((top5 && top6) || likelyCount !== null || likelyStartCount !== undefined) {
+            throw new TypeError('Choose at most one of likelyCount, top5 and top6');
+        }
+        ({likelyCount, likelyStartCount} = config.legacyLikelyCounts(legacyLayout));
+    }
+    const speeds = config.defaultSpeeds(spinx ? 'spinx' : spin ? 'spin' : eow ? 'eow' : legacyLayout ?? 'inline');
     if (rotateIndex === undefined) rotateIndex = replay ? config.default_rotate_ind : speeds.letterSpeed;
     if (wordRotateIndex === undefined) wordRotateIndex = replay ? rotateIndex : speeds.wordSpeed;
     // Old Spin configurations used a layout-specific option. An explicit
@@ -116,13 +123,14 @@ export function createOneClickEngine({spin = false, spinx = false,
     const hybrid = letterModel === 'hybrid' ? new HybridLetters(unigrams, spin && !spinx ? undefined : 0) : null;
     if (!replay && !hybrid && letterModel !== 'bigram' && letterModel !== 'trigram') throw new RangeError('Invalid letterModel');
     if (likelyCount !== null && !isLikelyCount(likelyCount)) throw new RangeError('Invalid likelyCount');
-    if ([top5, top6, likelyCount !== null].filter(Boolean).length > 1) {
-        throw new TypeError('Choose at most one of likelyCount, top5 and top6');
+    if (likelyStartCount === undefined) likelyStartCount = likelyCount;
+    else if (likelyCount === null || !isLikelyCount(likelyStartCount) || likelyStartCount > likelyCount) {
+        throw new RangeError('Invalid likelyStartCount');
     }
-    if (eow && (likelyCount !== null || top5 || top6 || commands.length)) {
+    if (eow && (likelyCount !== null || commands.length)) {
         throw new TypeError('EOW supplies its own predictions and commands');
     }
-    if (spinLayout && (eow || likelyCount !== null || top5 || top6 || commands.length)) {
+    if (spinLayout && (eow || likelyCount !== null || commands.length)) {
         throw new TypeError('Spin supplies its own predictions and Undo');
     }
     if (spinLayout) {
@@ -132,8 +140,7 @@ export function createOneClickEngine({spin = false, spinx = false,
     const cycle = spinLayout ? new Spin(spinCompletions, spinComplete, spinSearch, spinx) : null;
     const end = eow ? new EndOfWord(replay && repeat === undefined ? 'prefix' : repeat) : null;
     const pass = spinx ? new SpellingPass() : end;
-    const fixedCount = eow ? 3 : top5 ? 5 : likelyCount;
-    const ranked = fixedCount !== null || top6;
+    const ranked = eow || likelyCount !== null;
     if (!Number.isInteger(rotateIndex) || !config.period_li[rotateIndex]) throw new RangeError('Invalid rotateIndex');
     if (!Number.isInteger(wordRotateIndex) || !config.period_li[wordRotateIndex]) {
         throw new RangeError('Invalid wordRotateIndex');
@@ -194,7 +201,7 @@ export function createOneClickEngine({spin = false, spinx = false,
         wordComplete = false;
         restoreWord = deleted;
         const request = {type: 'predict-words', left: typed,
-            numBest: Math.max(keys.num_best_fetch, fixedCount ?? 0), numPrefix: keys.num_prefix_fetch, config: 'nomon'};
+            numBest: Math.max(keys.num_best_fetch, likelyCount ?? 0), numPrefix: keys.num_prefix_fetch, config: 'nomon'};
         if (cycle) {
             const evidence = spinx ? pass.fullWord(observations) : observations;
             for (const {spin, rows} of cycle.begin(evidence, restoreWord)) {
@@ -472,7 +479,7 @@ export function createOneClickEngine({spin = false, spinx = false,
                     end.mixed = rankWords(event.data, end.searchLength, Infinity);
                     end.display = offerRestore(end.mixed, restoreWord, 3);
                 } else if (ranked) {
-                    const limit = fixedCount ?? (observations.length === 0 ? 3 : 6);
+                    const limit = observations.length === 0 ? likelyStartCount : likelyCount;
                     rankedWords = rankWords(event.data, observations.length, limit);
                     topWord = rankedWords[0]?.text ?? '';
                     if (restoreWord) rankedWords = offerRestore(rankedWords, restoreWord, limit)

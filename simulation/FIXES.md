@@ -98,9 +98,35 @@ No pair changed WER or total presses. The small changes in entry rate did not ju
 
 ### Using the archived results
 
-The original screen remains intact. For a comparison under the new design, exclude all 48 `eow-` settings and the 24 shifted `eowfull-` settings **before** computing frontiers. Keep all 24 `eowfull-default-` settings and every other family. That leaves 1,172 settings and 703,200 matched trials including SpinX. Retaining the same IDs lets us use the existing measurements without rerunning them.
+The original screen remains intact. For the EOW decision, we excluded all 48 `eow-` settings and the 24 shifted `eowfull-` settings **before** computing frontiers. We retained all 24 `eowfull-default-` settings and every other family. That left 1,172 settings and 703,200 matched trials including SpinX, before the Top6 retirement below. Retaining the same IDs lets us use the existing measurements without rerunning them.
 
 Commit `1c63870` contains the previous grid and pilot checksums. Use the original frozen runner and cache to verify historical studies. The browser still supports `repeat=prefix`, `letterPhase=bonaker` and `wordPhase=bonaker` for comparison.
+
+## Retiring Top5 and Top6
+
+**Decision, December 30, 2026.** Use Likely for jointly ranked whole words and completions. Continue to screen one through six predictions, with the same limit at every word start and during spelling. Original and Top still use per-letter limits and separate pools.
+
+Top5 was already identical to Likely with five predictions at matched speeds. The simulator shared one result under the `likely5-` ID. We removed the Top5 label and kept all 24 five-prediction settings. Top6 tested a different policy. It limited every word start to three predictions, then allowed six after the first letter. All three offered a separate literal during spelling.
+
+### Evidence from the development screen
+
+Each row uses 600 matched trials, 4,550 reference words and 23,410 reference characters. All three use a 1% uniform click weight. The last two rows isolate the word-start limit at matched speeds.
+
+| Configuration | Letter / word speed | WPM | Word edits | WER | Presses per 100 reference characters |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Likely 5 (former Top5) | 2/3 | 4.180 | 20 | 0.440% | 48.25 |
+| Top6 (3 then 6) | 1/3 | 4.086 | 16 | 0.352% | 48.22 |
+| Likely 6 | 1/3 | 4.248 | 17 | 0.374% | 46.73 |
+
+Top6 saved one word edit relative to Likely 6. It was 3.8% slower and required 1.49 more presses per 100 characters. We pooled the 24 Top6 settings with the 144 Likely settings and computed the Pareto frontier for higher WPM, lower WER and fewer presses per 100 reference characters. Among settings within 2% of the fastest WPM, we chose the lowest unrounded WER, then the lowest press rate, then higher WPM. Fixed counts won for the shared setting and each of A, B, C, D and F. Profile C selected four predictions. The other four profiles and the shared setting selected six. This decision depends on the speed tolerance. The simulation does not measure the visual effort of reading a longer list.
+
+### Using previous results
+
+After the EOW exclusions above, remove the 24 `top6-` IDs and keep every `likely5-` ID. The active screen contains **1,148 settings and 688,800 trials** including SpinX. The corrected original screen remains intact. No surviving setting needs to be rerun.
+
+For the three-metric validation shortlist, choose one setting per family for the shared result and one for each profile, then deduplicate IDs. Removing Top6 drops four distinct settings from 35, leaving **31** across Original/Top (5), Likely (4), EOW Full (5), Spin (5), SpinX (6) and RCS (6). This shortlist uses the selection rule above. The runner's automatic [confirmation list](README.md#screen-and-confirm-settings) still includes the full two-metric frontiers. Pass explicit IDs to select the shorter list.
+
+The [old browser links](../README.md) retain their original timings, counts and report names. Use the frozen code and cache for historical replays. Commit `c475a25` contains the last nine-setting pilot before this change.
 
 ## Modeling choices to hold fixed in comparisons
 

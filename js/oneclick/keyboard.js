@@ -3,7 +3,7 @@ import * as infoscreen from './info_screens.js';
 import * as kconfig from './kconfig.js';
 import * as config from './config.js';
 import {createOneClickEngine, CLOCK_IDS} from './engine/session.mjs';
-import {theme, wordsPerLetter, layout, letterModel, topLayout, predictionPosition, rankedLayout, likelyCount, switchHeadings, spinLayout, spinSearch, spinCompletions, spinComplete} from './theme.js';
+import {theme, wordsPerLetter, layout, legacyLayout, letterModel, topLayout, predictionPosition, rankedLayout, likelyCount, likelyStartCount, switchHeadings, spinLayout, spinSearch, spinCompletions, spinComplete} from './theme.js';
 import {TopClockGrid} from './top-clock-grid.js';
 import {SwitchClockGrid} from './eow-clock-grid.js';
 import {Settings} from './settings.js';
@@ -149,11 +149,11 @@ export class Keyboard{
         this.trial = trial;
         if (trial) {
             trial.theme = theme.name;
-            trial.layout = layout;
+            trial.layout = legacyLayout ?? layout;
             trial.predictionPosition = predictionPosition;
             trial.initialSpeed = this.rotate_index;
             trial.wordsPerLetter = rankedLayout ? null : wordsPerLetter;
-            trial.likelyCount = likelyCount;
+            trial.likelyCount = legacyLayout ? null : likelyCount;
             if (spinLayout) Object.assign(trial, {spinSearch, spinCompletions, spinComplete});
             trial.initialTiming = timing;
             trial.letterPhase = letterPhase;
@@ -173,7 +173,7 @@ export class Keyboard{
         }, trial);
         const hasSettings = !spinLayout && (topLayout || theme.finish_card);
         this.engine = createOneClickEngine({rotateIndex: this.rotate_index, wordRotateIndex: this.word_rotate_index,
-            wordsPerLetter, top5: layout === 'top5', top6: layout === 'top6', likelyCount,
+            wordsPerLetter, likelyCount, likelyStartCount,
             eow: layout === 'eow', repeat: params.get('repeat') === 'prefix' ? 'prefix' : undefined,
             spin: layout === 'spin', spinx: layout === 'spinx', spinSearch, spinCompletions, spinComplete,
             letterModel, unigrams, letterPhase, phaseSeed, wordPhase, uniformWeight,

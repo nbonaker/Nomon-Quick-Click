@@ -19,8 +19,15 @@ for (var i=0; i < 21; i++){
 // Preserve the single speed used by the original replay traces.
 export var default_rotate_ind = 5;
 
-// Shared settings from the December development screen. Top5 uses the
-// five-prediction Likely result. Original and Top share the grouped result.
+// Retired layout names are fixed Likely presets for old links and engine clients.
+export function legacyLikelyCounts(layout) {
+    if (layout === 'top5') return {likelyCount: 5, likelyStartCount: 5};
+    if (layout === 'top6') return {likelyCount: 6, likelyStartCount: 3};
+    return null;
+}
+
+// Shared settings from the December development screen. Preserve the
+// five-prediction preset's original speed even when Likely defaults change.
 export const defaultUniformWeight = 0.01;
 export function defaultSpeeds(layout) {
     switch (layout) {

@@ -40,7 +40,7 @@ test('trigrams marginalize both uncertain presses even at very small likelihoods
 
 test('explicit bigram and trigram keep their unshuffled local placement through word replies', () => {
     assert.throws(() => createOneClickEngine({letterModel:'bad'}), /letterModel/);
-    for (const config of [{}, {top5:true}, {top6:true}, {likelyCount:3}]) for (const letterModel of ['bigram','trigram']) {
+    for (const config of [{}, {likelyCount:5}, {likelyCount:6}, {likelyCount:3}]) for (const letterModel of ['bigram','trigram']) {
         const engine = createOneClickEngine({...config, letterModel, phaseSeed:23});
         const send = (type, fields = {}) => engine.dispatch({type, time:0, ...fields});
         const reply = () => send('prediction-response', {data:{prefix:[{text:'zoo',logprob:0}]}});

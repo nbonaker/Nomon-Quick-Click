@@ -23,23 +23,17 @@ Original allows up to three predictions per letter box by default. Set `?words=1
 
 Open [the top prediction layout](http://127.0.0.1:8000/html/oneclick.html?layout=top) with `?layout=top`. Enter selects a completion, a whole word, or the literal spelling under **As typed** above the three rows of letter clocks. This layout allows all three completions to share the same next letter by default. Add `&words=1` or `&words=2` to limit them.
 
-Top5, Top6 and Likely rank completions and whole words together using the same 0.5 mixture as the other layouts.
-
-| Layout | Before the first letter | After one or more letters |
-| --- | --- | --- |
-| [`?layout=top5`](http://127.0.0.1:8000/html/oneclick.html?layout=top5) | Up to five next words | Up to five predictions plus the literal spelling |
-| [`?layout=top6`](http://127.0.0.1:8000/html/oneclick.html?layout=top6) | Up to three next words | Up to six predictions plus the literal spelling |
-| [`?layout=likely&words=4`](http://127.0.0.1:8000/html/oneclick.html?layout=likely&words=4) | Four next words | Four predictions plus the literal spelling |
-
-For **Likely**, `words` sets the total number of predictions from sentence start through every word, including after a commit or Undo. Choose an integer from 1 to 18. [`?layout=likely`](http://127.0.0.1:8000/html/oneclick.html?layout=likely) shows six predictions when `words` is omitted or invalid. Top5 and Top6 ignore `words`.
+[**Likely**](http://127.0.0.1:8000/html/oneclick.html?layout=likely) ranks completions and whole words together using a 0.5 mixture. It offers up to six predictions at every word start and during spelling. Set `words` to an integer from 1 to 18 to change that limit, for example [five predictions](http://127.0.0.1:8000/html/oneclick.html?layout=likely&words=5). Invalid counts fall back to six.
 
 The highest-scoring distinct words appear in descending order, left to right and then down the rows by default. All predictions can share the same next letter. If the predictor returns fewer eligible words than requested, the keyboard shows all available choices. After the first letter press, **As typed** shows the quoted literal spelling separately, even when it matches a prediction.
 
-Experiment reports set `words_per_letter` to `null` for all three ranked layouts. The `likely_count` field records the configured total for Likely and is `null` for other layouts. Each action's `enter_clocks` lists the actual choices, including controls.
+For Likely, experiment reports set `words_per_letter` to `null` and record the limit in `likely_count`. Each action's `enter_clocks` lists the actual choices, including controls.
+
+**Older links.** [Top5 and Top6 were retired](simulation/FIXES.md#retiring-top5-and-top6) as separate layouts. Both URLs still open Likely with fixed settings and ignore `words`. To reproduce `?layout=top5`, use [Likely with five predictions at speeds 2/3](http://127.0.0.1:8000/html/oneclick.html?layout=likely&words=5&letterSpeed=2&wordSpeed=3). The old `?layout=top6` link keeps three predictions at each word start and six during spelling at speeds 1/3. Both aliases accept speed overrides. Reports from old links retain their original layout names and a null `likely_count`.
 
 ### Predictions on the left
 
-Add `&predictionPosition=left` to Top, Top5, Top6, Likely, EOW, Spin or SpinX. Try [Spin with tap and hold](http://127.0.0.1:8000/html/oneclick.html?layout=spin&switches=1&mode=hold&predictionPosition=left) or [EOW with two switches](http://127.0.0.1:8000/html/oneclick.html?layout=eow&predictionPosition=left). The option works with all switch modes. Omit it or use `predictionPosition=top` to return to the default. Original keeps its predictions in the letter boxes.
+Add `&predictionPosition=left` to Top, Likely, EOW, Spin or SpinX. Try [Spin with tap and hold](http://127.0.0.1:8000/html/oneclick.html?layout=spin&switches=1&mode=hold&predictionPosition=left) or [EOW with two switches](http://127.0.0.1:8000/html/oneclick.html?layout=eow&predictionPosition=left). The option works with all switch modes. Omit it or use `predictionPosition=top` to return to the default. Original keeps its predictions in the letter boxes.
 
 Read predictions from top to bottom. Likely uses a second column for lists longer than nine choices, counting the quoted spelling. The letter grid stays fixed as choices change. In the EOW menu, word choices appear on the left and actions on the right. Placement leaves prediction ranking, clock speeds and selection timing unchanged. Human trial reports record `prediction_position` as `left`, `top` or `inline`.
 
@@ -51,9 +45,9 @@ While QuickClick is updating predictions, you can keep spelling. Word choices ar
 
 At a word boundary, **Undo “coffee”** removes the committed word *coffee*. During spelling, **Undo spelling** clears the unfinished word and keeps earlier words. EOW calls this action **Clear spelling** and also clears saved spelling passes. All layouts hide Undo when there is nothing to remove. Deleting the only word leaves **Restore** available and hides Undo. A hidden clock takes no share of the timing cycle.
 
-During continuous typing, `top6` and `top` each offer up to three Enter clocks on an empty keyboard, four at subsequent word starts and eight mid-word. `top6` can use all six prediction slots for either kind of prediction, while `top` reserves three slots for each kind.
+During continuous typing, Top offers up to three Enter clocks on an empty keyboard, four at subsequent word starts and eight mid-word. It reserves up to three slots each for completions and whole words. Likely can use all its prediction slots for either kind.
 
-In Top, Top5, Top6 and Likely, **Undo** stays in the lower right. In two-switch mode, **Settings** appears below it after 10 seconds without a switch press. Press Enter when its clock reaches noon to open Settings. Your partial word and predictions are preserved. The next Space or Enter press dismisses the Settings clock, and leaving Settings restarts the timer. While hidden, the clock takes no share of the Enter timing cycle.
+In Top and Likely, **Undo** stays in the lower right. In two-switch mode, **Settings** appears below it after 10 seconds without a switch press. Press Enter when its clock reaches noon to open Settings. Your partial word and predictions are preserved. The next Space or Enter press dismisses the Settings clock, and leaving Settings restarts the timer. While hidden, the clock takes no share of the Enter timing cycle.
 
 ### Restoring a deleted word
 
@@ -66,7 +60,7 @@ If the word is already in the main predictions, it keeps its position. Otherwise
 | Layout | Where the deleted word goes |
 | --- | --- |
 | Original and Top | If the first letter already has its maximum number of predictions, replace the lowest-ranked one for that letter. Otherwise, replace the lowest-ranked completion overall when all three slots are full. |
-| Top5, Top6 and Likely | Use the last available word-start slot. The limits are five, three and the configured count, respectively. |
+| Likely | Use the last available slot within the configured prediction count. |
 | EOW | Use one of the three main slots. The displaced prediction moves to the front of More. Its preview and menu both exclude the restored word. |
 | Spin and SpinX | Use the fourth slot. |
 
@@ -78,9 +72,9 @@ All QuickClick layouts default to Local Hybrid (`letterModel=hybrid`). It combin
 
 During ordinary spelling, all layouts immediately place the letter hands after each letter press, word selection or Undo. The most likely letter keeps the first phase. The rest shuffle within probability ranks 2–4, 5–8, 9–16 and 17–27. The hands keep rotating when word predictions arrive.
 
-Only Spin infers where you might have started spelling the word again. After `catc`, for instance, Spin’s three-letter interpretation uses your earlier press for **a** to predict the next letter. SpinX waits for you to select **Respell** before using the earlier timing for each repeated letter. Original, Top, Top5, Top6 and Likely treat all pending presses as one spelling. EOW does the same until you select **Spell again**. During a repeat, EOW places the letters in the order suggested by your earlier presses at each position, without shuffling.
+Only Spin infers where you might have started spelling the word again. After `catc`, for instance, Spin’s three-letter interpretation uses your earlier press for **a** to predict the next letter. SpinX waits for you to select **Respell** before using the earlier timing for each repeated letter. Original, Top and Likely treat all pending presses as one spelling. EOW does the same until you select **Spell again**. During a repeat, EOW places the letters in the order suggested by your earlier presses at each position, without shuffling.
 
-To restore the previous letter placement in Original, Top, Top5, Top6 or Likely, add `letterModel=bigram` to the URL. For example, compare [Likely with Hybrid](https://quickclick.imagineville.org/?layout=likely&words=3) and [Likely with bigram](https://quickclick.imagineville.org/?layout=likely&words=3&letterModel=bigram). Bigram uses the last press and `letterModel=trigram` uses the last two. Both options work on every layout and skip the word list. The letter model controls clock placement independently of the word predictor selected with `model` or `api`. Experiment reports record the choice in `letter_model`.
+To restore the previous letter placement in Original, Top or Likely, add `letterModel=bigram` to the URL. For example, compare [Likely with Hybrid](https://quickclick.imagineville.org/?layout=likely&words=3) and [Likely with bigram](https://quickclick.imagineville.org/?layout=likely&words=3&letterModel=bigram). Bigram uses the last press and `letterModel=trigram` uses the last two. Both options work on every layout and skip the word list. The letter model controls clock placement independently of the word predictor selected with `model` or `api`. Experiment reports record the choice in `letter_model`.
 
 Both Spin and SpinX support `letterRanks=1`. To inspect Spin’s predictions, open [Spin with letter ranks](https://quickclick.imagineville.org/?layout=spin&letterRanks=1). After each letter press, badges **1**, **2** and **3** mark the most likely next letters in probability order before shuffling. They update on the next letter press and clear on word selection or Undo. With `letterPhase=blend`, the badges wait for the new word predictions. Omit `letterRanks=1` to hide them.
 
@@ -169,8 +163,6 @@ All layouts accept `letterSpeed` and `wordSpeed` in every switch mode. Use integ
 | QuickClick layout | Letter speed | Word speed | Default predictions |
 | --- | ---: | ---: | --- |
 | Original and Top | 1 | 3 | Up to 3 completions per letter, 3 total |
-| Top5 | 2 | 3 | 5 |
-| Top6 | 1 | 3 | 3 at word start, then 6 |
 | Likely | 1 | 3 | 6 |
 | EOW | 2 | 5 | 3 on the main screen, full evidence when respelling |
 | Spin | 2 | 5 | 4 completions and 1 complete word |
@@ -198,7 +190,7 @@ Human trials record `switches: 1`, `switch_mode: "hold"` and `hold_ms`. Each act
 
 #### Alternating focus
 
-Add `switches=1` to any layout. Try [Likely with six predictions](http://127.0.0.1:8000/html/oneclick.html?layout=likely&switches=1) or [Original with two predictions per letter](http://127.0.0.1:8000/html/oneclick.html?words=2&switches=1). The same setting works with `layout=top`, `layout=top5` and `layout=top6`. Omitting `switches` or using `switches=2` keeps the usual Space and Enter controls.
+Add `switches=1` to any layout. Try [Likely with six predictions](http://127.0.0.1:8000/html/oneclick.html?layout=likely&switches=1) or [Original with two predictions per letter](http://127.0.0.1:8000/html/oneclick.html?words=2&switches=1). Omitting `switches` or using `switches=2` keeps the usual Space and Enter controls.
 
 1. Press Space to dismiss the welcome screen. The letter clocks are active first. Press Space at noon to enter a letter and restart the letter timer.
 2. Wait for the **orange targets** to move to the word clocks. You can now select a prediction, **As typed** or **Undo**. The targets show which group receives Space, even while the clocks fade.
@@ -211,7 +203,7 @@ Each group gets 1½ rotations of focus by default. The duration depends on the [
 
 | URL parameter | Default | Effect |
 | --- | ---: | --- |
-| `letterSpeed` | 2 in Top5, EOW, Spin and SpinX, otherwise 1 | Letter clock speed, from 1 to 20 |
+| `letterSpeed` | 2 in EOW, Spin and SpinX, otherwise 1 | Letter clock speed, from 1 to 20 |
 | `wordSpeed` | 5 in EOW and Spin, otherwise 3 | Speed of predictions, literal, Undo, Settings entry and all EOW menu clocks, from 1 to 20 |
 | `letterRotations` | 1.5 | Number of letter turns before switching to words |
 | `wordRotations` | 1.5 | Number of word turns before switching back to letters |
@@ -298,7 +290,7 @@ The report records the intended and selected clock and the sampled jitter for ea
 
 ## Historical experiments
 
-The Houston and Cheetah launch scripts below were specific to earlier runs and are kept locally.
+The Houston and Cheetah launch scripts below were specific to earlier runs and are kept locally. The historical instructions retain the Top5 and Top6 names used in those reports.
 For new layout comparisons use the [shared simulator](simulation/README.md).
 
 ### Houston Likely rerun with both models at 0 ms

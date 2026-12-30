@@ -45,9 +45,9 @@ npm run sim -- verify --name pilot-full
 npm run sim -- report --name pilot-full
 ```
 
-The pilot runs nine settings on two phrases per profile, with action traces. Use it to check the pipeline. If a complete local prediction cache already exists, add `--offline` to the pilot command. A missing cached request stops an offline run. `verify` always replays the entire saved plan offline and compares the trial rows, digests and totals. `report` rebuilds summaries from saved blocks without rerunning trials.
+The pilot runs eight settings on two phrases per profile, for 80 trials with action traces. Use it to check the pipeline. If a complete local prediction cache already exists, add `--offline` to the pilot command. A missing cached request stops an offline run. `verify` always replays the entire saved plan offline and compares the trial rows, digests and totals. `report` rebuilds summaries from saved blocks without rerunning trials.
 
-Compare the four reports with the [EOW Full pilot checksums](pilot.sha256). This check assumes the same prediction replies and default pilot settings. The earlier Prefix pilot has different checksums, available at `1c63870:simulation/pilot.sha256`.
+Compare the four reports with the [pilot checksums](pilot.sha256). This check assumes the same prediction replies and default pilot settings. For the earlier nine-setting pilot use `c475a25:simulation/pilot.sha256`. The earlier Prefix checksums are at `1c63870:simulation/pilot.sha256`.
 
 ```sh
 (cd test-results/layout-optimization/pilot-full && shasum -a 256 -c ../../../simulation/pilot.sha256)
@@ -55,20 +55,20 @@ Compare the four reports with the [EOW Full pilot checksums](pilot.sha256). This
 
 ## Screen and confirm settings
 
-The [grid](grid.json) defines the settings. In [design.mjs](design.mjs), Original and Top share a simulated condition at each per-letter cap. Likely with five slots also represents Top5. The simulation cannot measure visual search differences between these aliases. SpinX is an optional follow-up using the same settings as Spin.
+The [grid](grid.json) defines the settings. In [design.mjs](design.mjs), Original and Top share a simulated condition at each per-letter cap. The simulation cannot measure visual search differences between the two arrangements. Likely tests fixed counts from one through six, including five. [Top5 and Top6 were retired](FIXES.md#retiring-top5-and-top6). Choose `--families likely` for all 144 Likely settings. SpinX is an optional follow-up using the same settings as Spin.
 
 **EOW Full with standard clock phases** is the only EOW condition in new pilots and screens. It retains evidence from the unrepeated letters during respelling. Use `--families eowfull` for its 24 settings, covering eight speed pairs and three uniform weights. The IDs remain `eowfull-default-…`. Remove `eowPhases` from custom grids. See the [decision and supporting results](FIXES.md#eow-selection-after-the-december-screen) for the earlier Prefix and shifted conditions.
 
 | Screen | Settings | Matched phrase trials |
 | --- | ---: | ---: |
-| Default, including EOW Full and 140 RCS settings | 788 | 472,800 |
+| Default, including EOW Full and 140 RCS settings | 764 | 458,400 |
 | SpinX follow-up | 384 | 230,400 |
-| Combined | 1,172 | 703,200 |
+| Combined | 1,148 | 688,800 |
 
 Preview the entire comparison without contacting the server.
 
 ```sh
-npm run sim -- plan --families grouped,likely,top6,eowfull,spin,rcs,spinx
+npm run sim -- plan --families grouped,likely,eowfull,spin,rcs,spinx
 ```
 
 For a smaller example, run seven RCS blocks, resume the same study, then inspect the size of the confirmation run.
@@ -89,19 +89,17 @@ Use `--grid FILE` for another grid or `--ids ID1,ID2` to select specific setting
 
 ## Shared QuickClick defaults
 
-The [browser defaults](../README.md#setting-letter-and-word-clock-speeds) use the corrected December screen after [retiring Prefix and shifted phases](FIXES.md#eow-selection-after-the-december-screen). For each layout, keep settings within 2% of the fastest mean WPM across the five profiles. Choose the lowest unrounded WER, then the fewest presses per 100 reference characters, then higher WPM. Use the full screening results for this choice. The two-metric confirmation shortlist can omit the lower-effort setting when two settings have equal WER.
+The [browser defaults](../README.md#setting-letter-and-word-clock-speeds) use the corrected December screen after [selecting EOW Full](FIXES.md#eow-selection-after-the-december-screen) and [consolidating the ranked layouts](FIXES.md#retiring-top5-and-top6). For each layout, keep settings within 2% of the fastest mean WPM across the five profiles. Choose the lowest unrounded WER, then the fewest presses per 100 reference characters, then higher WPM. Use the full screening results for this choice. The two-metric confirmation shortlist can omit the lower-effort setting when two settings have equal WER.
 
 | Browser layout | Shared configuration | WPM | WER | Presses per 100 reference characters |
 | --- | --- | ---: | ---: | ---: |
 | Original and Top | `grouped3-l1-w3-u0.01` | 3.811 | 0.352% | 51.59 |
-| Top5 | `likely5-l2-w3-u0.01` | 4.180 | 0.440% | 48.25 |
-| Top6 | `top6-l1-w3-u0.01` | 4.086 | 0.352% | 48.22 |
 | Likely | `likely6-l1-w3-u0.01` | 4.248 | 0.374% | 46.73 |
 | EOW Full | `eowfull-default-l2-w5-u0.01` | 4.130 | 0.000% | 50.45 |
 | Spin | `spin4x1-l2-w5-u0.01` | 4.273 | 0.132% | 48.76 |
 | SpinX | `spinx4x1-l2-w3-u0.01` | 4.102 | 0.132% | 49.15 |
 
-Top5 has a fixed count, so its comparison uses only five-prediction Likely settings. Original and Top share the same simulated selection policy. Each row covers 600 matched phrase trials and 23,410 reference characters, including spaces. These defaults are provisional. The simulations used two switches and development phrases. The browser also applies these defaults to the one-switch modes. The study grid continues to set speeds, prediction counts and uniform weights explicitly.
+Original and Top share the same simulated selection policy. Each row covers 600 matched phrase trials and 23,410 reference characters, including spaces. These defaults are provisional. The simulations used two switches and development phrases. The browser also applies these defaults to the one-switch modes. The study grid continues to set speeds, prediction counts and uniform weights explicitly.
 
 ## Shared RCS defaults
 

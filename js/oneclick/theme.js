@@ -4,6 +4,7 @@
 // with the letter beside them, and words on chips). Only colours, shapes and positions change, never timing.
 
 import {isLikelyCount} from './engine/session.mjs';
+import {legacyLikelyCounts} from './engine/config.mjs';
 import {defaultLetterModel} from './engine/letter-model.mjs';
 import {isSpinLayout, spinDefaults, spinSearches} from './engine/spin.mjs';
 
@@ -120,8 +121,12 @@ export const hand_sizes = [{name: 'small', scale: 0.8}, {name: 'medium', scale: 
 const themes = {classic, bloom, 'bloom-dark': bloom_dark};
 const params = typeof location === 'undefined' ? new URLSearchParams() : new URLSearchParams(location.search);
 const requestedLayout = params.get('layout');
+const preset = legacyLikelyCounts(requestedLayout);
+// Keep the original name in trial reports so archived comparisons remain identifiable.
+export const legacyLayout = preset ? requestedLayout : null;
 export const spinLayout = isSpinLayout(requestedLayout);
-export const layout = spinLayout || ['top', 'top5', 'top6', 'likely', 'eow'].includes(requestedLayout) ? requestedLayout : 'inline';
+export const layout = preset ? 'likely'
+    : spinLayout || ['top', 'likely', 'eow'].includes(requestedLayout) ? requestedLayout : 'inline';
 const requestedModel = params.get('letterModel');
 export const letterModel = ['bigram', 'trigram', 'hybrid'].includes(requestedModel) ? requestedModel : defaultLetterModel;
 export const wordSpeedLabel = layout === 'eow' ? 'Word & menu speed' : 'Word speed';
@@ -135,17 +140,18 @@ export const spinSearch = spinSearches.includes(search) ? search : spinDefaults.
 const spinCount = (value, fallback) => /^[1-4]$/.test(value) ? Number(value) : fallback;
 export const spinCompletions = spinCount(params.get('spinCompletions'), spinDefaults.completions);
 export const spinComplete = spinCount(params.get('spinComplete'), spinDefaults.complete);
-export const rankedLayout = layout === 'top5' || layout === 'top6' || layout === 'likely' || switchHeadings;
+export const rankedLayout = layout === 'likely' || switchHeadings;
 const base = themes[params.get('theme')] || bloom;
 const mono = params.get('clocks') === 'mono';
 const roles = mono ? null : bluegreen[base.name];
 // The Bloom themes draw each clock as a dot travelling a track, with the letter inside; ?clock=hands
 // draws hand clocks instead.
 const dot = base !== classic && !['hand', 'hands'].includes(params.get('clock'));
-// Likely uses one total for every prediction menu. Inline and Top use a per-letter cap.
+// Legacy links ignore words. Size the prediction area for the full spelling menu.
 const wordCount = params.get('words');
-export const likelyCount = layout !== 'likely' ? null
+export const likelyCount = preset ? preset.likelyCount : layout !== 'likely' ? null
     : /^\d+$/.test(wordCount) && isLikelyCount(Number(wordCount)) ? Number(wordCount) : 6;
+export const likelyStartCount = preset?.likelyStartCount;
 export const wordsPerLetter = !rankedLayout && (wordCount === '1' || wordCount === '2') ? Number(wordCount) : 3;
 
 /**

@@ -33,8 +33,18 @@ test('QuickClick commits a matching literal and then a word-start prediction off
     assert.equal(result.retries,0);
 });
 
+test('the pilot and screen keep Likely 5 and retire the Top5 and Top6 names',()=>{
+    assert.equal(arms.length,764);
+    assert(!families.includes('top5') && !families.includes('top6'));
+    assert(!arms.some(a=>a.layouts.some(name=>['top5','top6'].includes(name))));
+    const five=arms.filter(a=>a.options?.likelyCount===5);
+    assert.equal(five.length,grid.speedPairs.length*grid.uniformWeights.length);
+    assert(five.every(a=>a.family==='likely' && a.id.startsWith('likely5-') && a.layouts.join('|')==='likely5'));
+    assert.equal(pilotIds.length,8);
+    assert.deepEqual(arms.filter(a=>pilotIds.includes(a.id)).map(a=>a.id).sort(),[...pilotIds].sort());
+});
+
 test('the pilot and screen use only EOW Full with standard phases',()=>{
-    assert.equal(arms.length,788);
     assert(!families.includes('eow'));
     assert.throws(()=>generate({...grid,eowPhases:['default','letter','word','both']}),/phase sweep was retired/);
     const eow=arms.filter(a=>a.options?.eow);
@@ -55,7 +65,7 @@ test('the pilot and screen use only EOW Full with standard phases',()=>{
 test('the optional SpinX screen matches every Spin setting at each weight',()=>{
     const variants=spinXVariants(arms);
     assert.equal(variants.length,384);
-    assert.equal(new Set([...arms,...variants].map(a=>a.id)).size,1172);
+    assert.equal(new Set([...arms,...variants].map(a=>a.id)).size,1148);
     const all=new Map(arms.map(a=>[a.id,a]));
     for(const weight of [0.01,0,0.1]){
         const subset=variants.filter(a=>a.options.uniformWeight===weight);
@@ -82,8 +92,6 @@ test('screen is nested in confirmation with the same dev phrases, blocks and dra
     assert.deepEqual(new Set(screen.map(j=>j.replicate)),new Set([2,3]));
     assert(screen.every(j=>new Set(j.phrases.map(p=>p.difficulty)).size===10));
     for(const j of screen)assert.deepEqual(j,confirm.find(x=>x.user===j.user&&x.replicate===j.replicate&&x.block===j.block));
-    assert.equal(arms.filter(a=>pilotIds.includes(a.id)).length,9);
-    assert.equal(arms.filter(a=>a.layouts.includes('top5')).length,grid.speedPairs.length*grid.uniformWeights.length);
 });
 
 test('rejection sampling replaces excluded offsets and leaves valid draws unchanged',()=>{

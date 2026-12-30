@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {settings} from './rcs.mjs';
 
 const integer = (n,max) => Number.isInteger(n) && n>=1 && n<=max;
-export const families = ['grouped','likely','top6','eowfull','spin','rcs','spinx'];
+export const families = ['grouped','likely','eowfull','spin','rcs','spinx'];
 
 export function generate(grid) {
     assert(grid.eowPhases===undefined,'The EOW phase sweep was retired. Remove eowPhases from the grid.');
@@ -22,9 +22,8 @@ export function generate(grid) {
             }
             for(const n of grid.likelyCounts) {
                 assert(integer(n,18));
-                add('likely','likely'+n,{likelyCount:n},n===5?['likely5','top5']:['likely'+n]);
+                add('likely','likely'+n,{likelyCount:n},['likely'+n]);
             }
-            add('top6','top6',{top6:true},['top6']);
             // Preserve the screened Full IDs and standard phases. See FIXES.md.
             add('eowfull','eowfull-default',{eow:true,repeat:'full'},['eowfull']);
             for(const c of grid.spinCompletions)for(const b of grid.spinComplete){
@@ -44,7 +43,7 @@ export function generate(grid) {
 
 export const pilotIds=[
     'grouped1-l2-w5-u0','grouped2-l2-w5-u0','grouped3-l2-w5-u0',
-    'likely3-l2-w5-u0','likely5-l2-w5-u0','top6-l2-w5-u0',
+    'likely3-l2-w5-u0','likely5-l2-w5-u0',
     'eowfull-default-l2-w5-u0','spin4x1-l2-w3-u0.01','rcs7-s14-x200'
 ];
 

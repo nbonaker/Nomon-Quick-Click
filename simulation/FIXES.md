@@ -128,10 +128,18 @@ For the three-metric validation shortlist, choose one setting per family for the
 
 The [old browser links](../README.md) retain their original timings, counts and report names. Use the frozen code and cache for historical replays. Commit `c475a25` contains the last nine-setting pilot before this change.
 
+## SureClick multi-press baseline
+
+The browser and [simulator](sureclick.mjs) share the same selection and editing code. SureClick now admits the highest-ranked eligible predictions across all letters before applying the 17-word limit. Previously, an earlier letter could crowd out a more likely completion. The three-word limit per letter and the original starting weights remain in effect.
+
+Learn now gates both the collection and application of timing samples. Once a selection trains the distribution, its samples leave the pending queue. Previously, Undo could expose a previously learned selection and count its presses twice. A speed change rebuilds the timing distribution on the new grid and replays retained observations once, oldest first. Fixed smoothing remains the default. The optional adaptive mode corrects the sum of squared offsets and uses the estimated width for subsequent presses.
+
+[Preparation](prepare.py) preserves the original first-press data and adds 6,043 eligible follow-ups from A, B, C, D and F. It excludes the same suspect selections as the first-press filter, requires consecutive presses within a selection at the same period, and drops intervals outside (0, 15] seconds or with no positive time to noon. For each press, subtract its signed offset from the inter-press time to locate noon. Assume readiness was uniform between the preceding crossing (clamped at zero) and that noon. The [timing model](README.md#sureclick) keeps the interval paired with its offset.
+
 ## Modeling choices to hold fixed in comparisons
 
 - **Participants.** A, B, C, D and F are modeled separately. E did not perform text entry. G was left out of this comparison because of much greater timing variability. Aggregate results describe this selected group.
-- **Timing.** Use the signed first-press offset in milliseconds relative to the ultimately selected clock. Do not scale by clock period or replay the remaining presses on that clock. The logs do not establish the intended target. Using Nomon timing for RCS is a proxy.
+- **Timing.** Use the signed first-press offset in milliseconds relative to the ultimately selected clock. Do not scale by clock period. Only SureClick samples follow-up presses. The logs do not establish the intended target. Using Nomon timing for RCS is a proxy.
 - **Preparation.** Estimate time to acquire a different clock separately from offset filtering. There are 1,132 letter and 739 prediction transitions. For each eligible transition, readiness is modeled uniformly between the previous and selected noon crossings, with a lower bound of zero. [QuickClick](input.mjs) integrates over opportunities missed before readiness. RCS uses 16 stratified preparation draws and aims for the middle of row and column highlights.
 - **Calibration and phases.** QuickClick starts each block with mean delay 50 ms and standard deviation 120 ms. Committed words train the model. Undoing a word reverses its update. Text and Undo history reset per phrase. Calibration carries across the block. The [grid](grid.json) varies the uniform component of the click likelihood across 0%, 1% and 10%. All QuickClick families use the local Hybrid letter model.
 - **Latency.** The initial menu is ready. Each subsequent prediction refresh uses a fixed 200 ms delay, which can overlap preparation. Parallel Spin requests count as one batch. The [driver](./quickclick.mjs) fetches EOW's separate complete search only if needed and assumes it is ready at menu entry. Estimated WPM excludes live server load. Request counts therefore cannot predict production throughput.

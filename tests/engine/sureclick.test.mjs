@@ -9,9 +9,9 @@ const close = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-1
 const probability = p => ({log_lower_bound: Math.log(p), log_retained_joint_mass: Math.log(p) - 10});
 const candidate = (word, p) => ({word, probability: probability(p)});
 
-function inference(uniformWeight, speed = 5) {
+function inference(uniformWeight, speed = 5, bandwidth = 'fixed') {
     return new ClockInference({
-        uniformWeight, time_rotate: period_li[speed], clock_centers: [[0,0],[0,0]],
+        uniformWeight, bandwidth, time_rotate: period_li[speed], clock_centers: [[0,0],[0,0]],
         words_on: [0,1], histogram: {update() {}},
     }, {rel_click_times: []});
 }
@@ -97,11 +97,60 @@ test('SureClick conditions on the prefix and normalizes only admitted completion
     assert.ok(wordPriors([], '').priors.flat().every(v => v === -Infinity));
 });
 
-test('SureClick keeps the original three per next letter, 17 total and alphabetic admission', () => {
-    const candidates = ['we','at','as','all','and', ...'bcdefghijklmno'].map(word => candidate(word, 0.02));
+test('SureClick admits the highest probabilities across groups and the top three within each', () => {
+    const candidates = [...'bcdefghijklmno', 'at', 'as', 'all', 'and', 'we'].map(word =>
+        candidate(word, ({we:0.2, at:0.02, as:0.03, all:0.04, and:0.05})[word] ?? 0.01));
     const {words, priors} = wordPriors(candidates, '');
-    assert.deepEqual(words[0], ['at','as','all']);
+    assert.deepEqual(words[0], ['and','all','as']);
     assert.equal(words.flat().filter(Boolean).length, 17);
-    assert.ok(!words.flat().includes('we'));
+    assert.ok(words.flat().includes('we'));
+    assert.ok(!words.flat().includes('o '));
     close(priors.flat().reduce((total, log) => total + Math.exp(log), 0), 0.925);
+});
+
+test('Undo cancels the pending winner without learning the preceding winner twice', () => {
+    const engine = inference(0);
+    engine.win_history = [-1];
+    for (const delay of [0.01, 0.02, 'undo', 0.03, 0.04]) {
+        engine.clock_history[0] = [[delay, 0]];
+        engine.win_history[0] = 0;
+        engine.learn_scores(delay === 'undo');
+        assert.equal(engine.clock_history.length, engine.win_history.length);
+        assert.ok(engine.clock_history.length <= 2);
+    }
+    assert.deepEqual(engine.kde.y_li, [0.03, 0.01]);
+});
+
+test('speed changes replay learned offsets once in chronological order', () => {
+    for (const bandwidth of ['fixed','adaptive']) {
+        const a = inference(0, 5, bandwidth), b = inference(0, 10, bandwidth);
+        a.clock_util.change_period(period_li[10]);
+        assert.deepEqual(a.kde.dens_li, b.kde.dens_li);
+        a.clock_util.change_period(period_li[5]);
+        for (const delay of [0.01, -0.03, 0.08, 0.2, 0.34]) {
+            a.inc_score_inc(delay);
+            b.inc_score_inc(delay);
+        }
+        for (const speed of [10, 9, 20, 10, 10]) a.clock_util.change_period(period_li[speed]);
+        assert.deepEqual(a.kde, b.kde);
+    }
+});
+
+test('adaptive bandwidth responds to recent variance, fixed stays at its initial width', () => {
+    for (const bandwidth of ['fixed','adaptive']) {
+        const engine = inference(0, 5, bandwidth);
+        const {kde} = engine;
+        for (let i=0; i<kde.n_ksigma; i++) engine.inc_score_inc(0.08);
+        const narrow = kde.ksigma;
+        for (let i=0; i<kde.n_ksigma; i++) engine.inc_score_inc(i%2 ? -0.1 : 0.3);
+        const x = kde.y_li.slice(0,kde.n_ksigma);
+        const mean = x.reduce((sum,v)=>sum+v,0)/x.length;
+        const variance = x.reduce((sum,v)=>sum+(v-mean)**2,0)/x.length;
+        close(kde.ave_sigma_sq(engine.n_hist, x.length), variance);
+        if (bandwidth==='fixed') assert.equal(kde.ksigma,narrow);
+        else {
+            assert.ok(narrow < kde.ksigma0 && kde.ksigma > kde.ksigma0);
+            close(kde.ksigma, kde.ns_factor * Math.sqrt(variance));
+        }
+    }
 });

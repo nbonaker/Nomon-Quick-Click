@@ -16,8 +16,22 @@ export const prepSamples=16;
 
 const inputFile=new URL('../test-results/layout-optimization/inputs.json',import.meta.url);
 export const hasInputs=existsSync(inputFile);
-const {dev,offsets,ranges,excluded}=hasInputs?read(inputFile):{};
+const {dev,offsets,ranges,excluded,repeats}=hasInputs?read(inputFile):{};
 export const timingHash=hasInputs?hash([offsets,ranges,excluded]):null;
+export const repeatHash=repeats?hash(repeats):null;
+if(repeatHash)assert.equal(repeatHash,'feb7a57d05af8fb9d088d7067d748d86043b2469c6cf219cbaddcaa1e004a9e6',
+    'Unexpected follow-up timings. Check the OSF archive and run npm run sim:prepare.');
+
+// Sample within a profile. Keep the observed offset paired with the interval
+// during which the user became ready for this follow-up press.
+export function repeatDraw(user,seed,word,attempt,role,press) {
+    assert(repeatHash,'Missing follow-up timings. Run npm run sim:prepare.');
+    const rows=repeats[user];
+    const key=hash(['sureclick-repeat-v1',user,seed,word,attempt,role,press]);
+    const i=Math.floor((parseInt(key.slice(0,8),16)+0.5)/4294967296*rows.length);
+    const [offset,lo,hi]=rows[i];
+    return {offset:offset/1000,lo:lo/1000,hi:hi/1000};
+}
 export const draws={};
 if(hasInputs){
     assert.equal(hash(dev),'f2f0ac41263e593ecbbe0f3e411cc201b29cdd3a7ae4aac42021010bc04005cc',

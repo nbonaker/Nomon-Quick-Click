@@ -5,8 +5,8 @@ import {DatabaseSync} from 'node:sqlite';
 import {existsSync,readFileSync,readdirSync,mkdirSync} from 'node:fs';
 import {gzipSync,gunzipSync} from 'node:zlib';
 import {DEFAULT_RETRIES,RETRY_POLICY} from '../scripts/word-policy.mjs';
-import {schedule,users,timingHash,server,ref,hash,recognitionMs,prepSamples,hasInputs} from './input.mjs';
-import {generate,pilotIds,families,spinXVariants,assignedArms} from './design.mjs';
+import {schedule,users,timingHash,repeatHash,server,ref,hash,recognitionMs,prepSamples,hasInputs} from './input.mjs';
+import {generate,pilotIds,families,spinXVariants,sureClickVariants,assignedArms} from './design.mjs';
 import {connect} from './cache.mjs';
 import {runBlock} from './trial.mjs';
 import {report,write} from './report.mjs';
@@ -31,7 +31,7 @@ if(opts.help){
   --name NAME       Study directory under test-results/layout-optimization
   --stage STAGE     Plan a pilot, screen or confirmation
   --grid FILE       Override grid.json for a pilot or screen
-  --families LIST   Comma-separated ${families.join(',')} (SpinX is opt-in)
+  --families LIST   Comma-separated ${families.join(',')} (SpinX and SureClick are opt-in)
   --ids LIST        Comma-separated configuration IDs
   --from NAME       Source screen for confirmation (default screen)
   --assignments FILE  Confirm shared and per-profile choices from the current grid instead
@@ -67,7 +67,7 @@ const dir=folder(opts.name??stage);
 const manifest=dir+'/plan.json';
 const sourceFiles=['scripts/word-policy.mjs','simulation/profiles.json','simulation/prepare.py',
     'js/oneclick/textslinger-transport.mjs','js/oneclick/vendor/textslinger/client.mjs'];
-for(const folder of ['js/oneclick/engine','js/rowcol','simulation']){
+for(const folder of ['js/oneclick/engine','js/rowcol','js/nomon','simulation']){
     for(const f of readdirSync(folder).sort())if(/\.m?js$/.test(f)&&!f.endsWith('.test.mjs'))sourceFiles.push(folder+'/'+f);
 }
 const source=hash(sourceFiles.map(path=>[path,hash(readFileSync(path,'utf8'))]));
@@ -76,6 +76,7 @@ function check(plan){
     assert.equal(hash(body),version,'Damaged study plan');
     assert.equal(plan.source,source,'Runner or engine changed. Use a fresh study name.');
     assert.equal(plan.timingHash,timingHash,'Changed timing inputs');
+    if(plan.arms.some(a=>a.sureclick))assert.equal(plan.repeatHash,repeatHash,'Changed follow-up timings');
     assert.deepEqual(plan.jobs,schedule(plan.stage));
     assert.deepEqual(plan.ref,ref);
     return plan;
@@ -95,9 +96,15 @@ function makePlan(){
         assert.equal(screen.version,finalists.version);
         arms=screen.arms.filter(a=>opts.ids||finalists.ids.includes(a.id));
     }else{
-        arms=generate(read(opts.grid??'simulation/grid.json'));
+        const grid=read(opts.grid??'simulation/grid.json');
+        arms=generate(grid);
         if(stage==='pilot'&&!opts.ids&&!opts.grid)arms=arms.filter(a=>pilotIds.includes(a.id));
         if(opts.families||opts.ids)arms.push(...spinXVariants(arms));
+        if(opts.families?.split(',').includes('sureclick')||opts.ids){
+            const variants=sureClickVariants(grid);
+            arms.push(...(stage==='pilot'&&!opts.ids&&!opts.grid
+                ?variants.filter(a=>a.id==='sureclick-s5-u0-fixed'):variants));
+        }
     }
     if(opts.families){
         const filter=opts.families.split(',');
@@ -114,6 +121,10 @@ function makePlan(){
     assert(arms.length,'Empty selection');
     const selection=assignments?{assignments}:{};
     if(preview)return {stage,arms,...selection};
+    if(arms.some(a=>a.sureclick)){
+        assert(repeatHash,'Missing SureClick follow-up timings. Run npm run sim:prepare.');
+        selection.repeatHash=repeatHash;
+    }
     const body={stage,arms,jobs,source,timingHash,server,ref,users,model:'subword',recognitionMs,
         ...selection,
         retries:DEFAULT_RETRIES,retryPolicy:RETRY_POLICY,maxSpinWordLength:MAX_SPIN_WORD_LENGTH,

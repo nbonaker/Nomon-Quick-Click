@@ -1,6 +1,6 @@
 # Nomon-One-Click
 
-For the QuickClick and predictive row-column scanning study, see the
+For simulations of QuickClick, SureClick and predictive row-column scanning, see the
 [simulation guide](simulation/README.md) and
 [experiment fixes and recovery record](simulation/FIXES.md).
 Run `npm run test:sim` or `npm run sim -- plan` with Node 26 for an offline check.
@@ -238,13 +238,19 @@ The header shows the TextSlinger model and the mean and maximum API latency in m
 
 This version uses the clock inventory and weighting rules from [NomonWeb `simple`](https://github.com/nbonaker/NomonWeb/tree/8cf69b084ce8e4426a2711287df594f6bc2581d9). It has 35 non-word clocks and up to 17 predictions, at most three per next letter. Undo, Backspace and Clear each have a starting weight of 1/40. Displayed word weights sum to 0.925 when words are available. Character weights are calculated separately. These weights initialize the competition among clocks. They are not probabilities of winning.
 
-After each edit, SureClick sends the exact displayed text, including the current prefix and any trailing space, to TextSlinger. One WebSocket request returns both word and character predictions. The default model is `subword` with word search 8/320. Add `?model=ngram` for the n-gram model. The keyboard considers 25 candidates, admits completions above a 0.8% probability lower bound in next-letter order, and preserves model order within a group. Repeated presses before selection require no prediction requests.
+After each edit, SureClick sends the exact displayed text, including the current prefix and any trailing space, to TextSlinger. One WebSocket request returns both word and character predictions. The default model is `subword` with word search 8/320. Add `?model=ngram` for the n-gram model. Repeated presses before selection require no prediction requests.
+
+SureClick ranks up to 25 candidates by their probability lower bound, keeping server order on ties. It takes the highest-ranked distinct completions above 0.8% until 17 slots are filled, skipping letters that already have three. The words still appear beside their next letter.
 
 This version applies the calculated weights on the first selection and matches the apostrophe and punctuation weights to the displayed clocks. The apostrophe, letters and space use model probabilities with a 1% floor before normalization. Undo restores the previous editor snapshot and requests predictions for that text. The next selection after Undo starts with equal scores. If prediction fails, the keyboard clears the word choices and allows spelling with the remaining clocks.
 
 SureClick defaults to `uniformWeight=0`, which scores presses using only the learned timing distribution. Try [SureClick with 1% uniform weight](https://quickclick.imagineville.org/html/keyboard.html?uniformWeight=0.01). Each press then contributes 99% learned timing probability and 1% uniform probability over the rotation. This limits the influence of a badly mistimed press on every competing clock, including words and editing actions. The setting leaves timing adaptation and language model weights unchanged.
 
 Use a fraction from 0 up to, but excluding, 1. Missing or invalid values give the original 0% setting. At 100% all clocks would accumulate equal evidence and no selection could win.
+
+**Learn** updates the timing distribution with a one-selection delay so Undo can cancel an update. Turning Learn off discards pending samples and preserves the calibration already learned. Turning it back on starts collecting new samples. Changing speed rebuilds the distribution for the new rotation period from the retained offsets in seconds.
+
+By default, each learned press adds a kernel of fixed width. Try [adaptive smoothing](http://127.0.0.1:8000/html/keyboard.html?bandwidth=adaptive) to vary that width with the spread of recent presses. Both modes learn when **Learn** is checked. The [SureClick simulator](simulation/README.md#sureclick) uses the same scoring, clock positions and editing rules.
 
 ### Predictive row-column scanning (RCS)
 

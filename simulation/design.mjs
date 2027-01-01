@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {settings} from './rcs.mjs';
 
 const integer = (n,max) => Number.isInteger(n) && n>=1 && n<=max;
-export const families = ['grouped','likely','eowfull','spin','rcs','spinx'];
+export const families = ['grouped','likely','eowfull','spin','rcs','spinx','sureclick'];
 
 export function generate(grid) {
     assert(grid.eowPhases===undefined,'The EOW phase sweep was retired. Remove eowPhases from the grid.');
@@ -56,11 +56,26 @@ export function spinXVariants(arms) {
     });
 }
 
+// Opt in so earlier QuickClick / RCS schedules keep their original size.
+export function sureClickVariants({sureclick}) {
+    if(!sureclick)return [];
+    const result=[];
+    for(const speed of sureclick.speeds)for(const uniformWeight of sureclick.uniformWeights)
+        for(const bandwidth of sureclick.bandwidths){
+            assert(integer(speed,20)&&Number.isFinite(uniformWeight)&&uniformWeight>=0&&uniformWeight<1);
+            assert(['fixed','adaptive'].includes(bandwidth));
+            result.push({id:'sureclick-s'+speed+'-u'+uniformWeight+'-'+bandwidth,
+                family:'sureclick',layouts:['sureclick'],sureclick:{speed,uniformWeight,bandwidth}});
+        }
+    assert.equal(new Set(result.map(a=>a.id)).size,result.length,'Duplicate SureClick configurations');
+    return result;
+}
+
 // A shared choice runs on every profile. A personal choice runs only on
 // the profiles that chose it. Schedule each (setting, profile) exactly once.
 export function assignedArms(grid,choices,users) {
     const arms=generate(grid);
-    const byId=new Map([...arms,...spinXVariants(arms)].map(a=>[a.id,a]));
+    const byId=new Map([...arms,...spinXVariants(arms),...sureClickVariants(grid)].map(a=>[a.id,a]));
     const selected=new Map();
     assert(choices && Object.keys(choices).length,'Empty assignments');
     for(const [family,row] of Object.entries(choices)){

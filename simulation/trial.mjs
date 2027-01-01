@@ -4,6 +4,7 @@ import {simulateQuickClickTrial} from './quickclick.mjs';
 import {DEFAULT_RETRIES, RETRY_POLICY, UnresolvedWordError} from '../scripts/word-policy.mjs';
 import {draws, cost, distance, scanTiming, prepSamples, recognitionMs, hash} from './input.mjs';
 import {simulateScan} from './rcs.mjs';
+import {simulateSureClick} from './sureclick.mjs';
 
 export const fields=['phrases','referenceWords','referenceChars','errors','chars','seconds','exact',
     'presses','retries','spellings','undos','misses','requests','abandoned'];
@@ -46,11 +47,21 @@ export async function runBlock(arm,job,cache,options) {
 async function simulateBlock(arm,job,cache,position,{trace=false}={}) {
     const {user}=job;
     const rows=[],total=empty();
-    let initialDelay;
+    let initialDelay,initialKde;
     for(const p of job.phrases){
         const row={phrase_id:p.phrase_id,seed:p.seed,difficulty:p.difficulty};
         Object.assign(position,row);
-        if(arm.scan){
+        if(arm.sureclick){
+            const t=await simulateSureClick({phrase:p,user,settings:arm.sureclick,predict:cache.predict,initialKde});
+            if(initialKde)assert.deepEqual(t.start,rows.at(-1).end);
+            initialKde=t.kde;
+            assert.equal(t.requests,t.events.filter(e=>e.winner!==null).length);
+            assert.equal(t.presses,t.events.length);
+            const m=metrics(p,t);
+            add(total,m);
+            rows.push({...row,...m,output:t.output,words:t.words,start:t.start,end:t.end,
+                eventHash:hash(t.events),...(trace&&{events:t.events})});
+        }else if(arm.scan){
             const samples=[];
             for(let i=0;i<prepSamples;i++){
                 position.sample=i;

@@ -28,6 +28,17 @@ export class BroderClocks {
         this.clock_inf.clock_util.change_period(this.time_rotate);
     }
 
+    get learning() {
+        return this.parent.learn_checkbox?.checked ?? config.is_learning;
+    }
+
+    reset_history() {
+        // Switching Learn off cancels pending updates, including the delayed
+        // winner. Keep the calibration and the current selection scores.
+        this.clock_inf.clock_history = [[]];
+        this.clock_inf.win_history = [-1];
+    }
+
     /**
      * triggered by a switch-press event in the main keyboard class. Updates the clock posteriors and the histogram
      * given the information in the new click.
@@ -36,22 +47,15 @@ export class BroderClocks {
     select(time_in) {
 
         this.clock_inf.update_scores(time_in - this.latest_time);
-        if (config.is_learning) {
+        if (this.learning) {
             this.clock_inf.update_history(time_in - this.latest_time);
         }
 
         var top_score_clock = this.clock_inf.sorted_inds[0];
-        var ind_in_histo = this.clock_inf.reverse_index_gsi(this.clock_inf.cscores[top_score_clock]);
-
         this.abs_click_times.push(time_in);
-        // this.rel_click_times.push(ind_in_histo);
-
-        var last_gap_time = (time_in - this.last_press_time) % this.time_rotate;
 
         if (this.clock_inf.is_winner() && !this.parent.in_tutorial) {
-            console.log("\"" + this.parent.clockgrid.clocks[top_score_clock].text + "\"");
-
-            this.clock_inf.win_history[0] = this.clock_inf.sorted_inds[0];
+            this.clock_inf.win_history[0] = top_score_clock;
 
             this.clock_inf.entropy.update_bits();
             this.parent.make_choice(this.clock_inf.sorted_inds[0]);
@@ -82,7 +86,9 @@ export class BroderClocks {
         if (skip_hist) {
             this.init_round(true, true, clock_score_prior);
         } else {
-            if (!this.parent.in_tutorial) {
+            if (!this.learning) {
+                this.reset_history();
+            } else if (!this.parent.in_tutorial) {
                 this.clock_inf.learn_scores(this.is_undo);
             }
 
@@ -110,8 +116,7 @@ export class BroderClocks {
     init_follow_up(clock_score_prior) {
         this.init_round(false, true, clock_score_prior);
 
-        this.clock_inf.clock_history = [[]];
-        this.clock_inf.win_history = [-1];
+        this.reset_history();
 
         this.just_undid = false;
 
@@ -167,6 +172,7 @@ export class BroderClocks {
             bound_score = top_score - this.parent.win_diffs[this.clock_inf.sorted_inds[0]];
         }
 
+        if (!this.parent.clockgrid) return;
         for (var i in this.clock_inf.clocks_on) {
             clock_ind = this.clock_inf.clocks_on[i];
             clock = this.parent.clockgrid.clocks[clock_ind];

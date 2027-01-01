@@ -6,10 +6,11 @@ import {randomUUID} from 'node:crypto';
 import {deflateRawSync, inflateRawSync} from 'node:zlib';
 import {setTimeout as sleep} from 'node:timers/promises';
 import {PredictionClient} from '../js/oneclick/vendor/textslinger/client.mjs';
-import {wordRequest, completionRequest, wordResponse} from '../js/oneclick/textslinger-transport.mjs';
+import {wordRequest, completionRequest, wordResponse, keyboardRequest, keyboardResponse} from '../js/oneclick/textslinger-transport.mjs';
 import {server,ref,hash} from './input.mjs';
 
 export function payload(effect, complete=false) {
+    if(effect.type==='predict-keyboard')return {...keyboardRequest(effect),model:'subword'};
     const p=effect.type==='complete-words' ? completionRequest(effect.left,effect.count) : wordRequest(effect,complete);
     assert.deepEqual(p.word_config,{beam_best:8,max_active_hypotheses:320});
     assert.equal(p.nbest,effect.type==='complete-words'?effect.count:complete||effect.spin?.length>0?7:200);
@@ -53,12 +54,16 @@ export async function connect(path,{offline=false,concurrency=8,onMiss}={}) {
                     const {response:r}=await slot.conn.predict({...p,session_id:slot.session_id,revision,
                         request_id:String(revision),deadline_ms:30000});
                     if(r.status!=='ok')throw Error(r.status+' '+JSON.stringify(r.error));
-                    const cfg=r.search.words.config;
+                    const keyboard=p.lane==='sureclick';
+                    const cfg=(keyboard?r.search.futures[0]:r.search).words.config;
                     assert.equal(cfg.beam_best,8);
                     assert.equal(cfg.max_active_hypotheses,320);
-                    assert(r.data.words.predictions.length<=p.nbest);
+                    // The SureClick adapter needs conditional probability bounds
+                    // and character predictions as well as completion scores.
                     const n=p.input_events?.length??0;
-                    const {data}=wordResponse(r.data,n,p.lane==='spin-0'&&n>0)[0];
+                    const data=keyboard ? keyboardResponse(r.data,p.future_contexts[0].left_context)
+                        : wordResponse(r.data,n,p.lane==='spin-0'&&n>0)[0].data;
+                    assert((keyboard?data:r.data).words.predictions.length<=p.nbest);
                     if(n){
                         const scale=p.input_events.reduce((s,row)=>s+Math.max(0,...row.alternatives.map(
                             a=>a.log_likelihood==='-inf'?-Infinity:a.log_likelihood)),0);
@@ -89,7 +94,10 @@ export async function connect(path,{offline=false,concurrency=8,onMiss}={}) {
             if(!hit)continue;
             const {key:id,data}=JSON.parse(inflateRawSync(hit.blob));
             assert.equal(id,key);
-            assert(data.prefix.length+data.best.length<=p.nbest);
+            if(p.lane==='sureclick'){
+                assert.equal(data.left_context,p.future_contexts[0].left_context);
+                assert(data.words.predictions.length<=p.nbest&&data.characters.predictions.length);
+            }else assert(data.prefix.length+data.best.length<=p.nbest);
             if(i){stats.imported++;store.run(key,hit.blob);}
             else stats.hits++;
             return {key,data};

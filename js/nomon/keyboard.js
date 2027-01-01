@@ -3,8 +3,8 @@ import {setFont} from './widgets.js';
 import * as infoscreen from './info_screens.js';
 import * as kconfig from './kconfig.js';
 import * as config from './config.js';
-import * as bc from './broderclocks.js';
-import {LanguageModel, splitContext} from './lm.js';
+import {SureClickSession} from './session.js';
+import {LanguageModel} from './lm.js';
 
 /**
  * The main class that orchestrates the interactive aspects of the keyboard.
@@ -13,21 +13,13 @@ import {LanguageModel, splitContext} from './lm.js';
  * @param {boolean} emoji - Whether to initialize the emoji version of the keyboard
  * @param {Array|null} prev_data - Prior calibration and preferences data for the user. If no backend, then null.
  */
-class Keyboard{
+class Keyboard extends SureClickSession {
     constructor(user_id, first_load, emoji, prev_data){
-        console.log(prev_data);
+        super({emoji, speed: prev_data?.rotate_index ?? config.default_rotate_ind,
+            uniformWeight: params.get('uniformWeight'), bandwidth: params.get('bandwidth')});
         this.user_id = user_id;
         this.prev_data = prev_data;
-        this.emoji_keyboard = emoji;
-        this.uniformWeight = config.parseUniformWeight(params.get('uniformWeight'));
         document.getElementById('prediction-metrics').hidden = emoji;
-
-        if (this.emoji_keyboard){
-            this.n_pred = 0;
-        } else {
-            this.n_pred = kconfig.n_pred;
-        }
-
 
         this.keygrid_canvas = new widgets.KeyboardCanvas("key_grid", 1);
         this.clockface_canvas = new widgets.KeyboardCanvas("clock_face", 2);
@@ -47,21 +39,9 @@ class Keyboard{
             this.increment_info_screen();}.bind(this);
         window.addEventListener("resize", this.displayWindowSize.bind(this));
 
-        this.left_context = "";
-        this.lm_prefix = "";
-
-        this.init_locs();
-        if (this.prev_data && this.prev_data.rotate_index !== null) {
-            this.rotate_index = this.prev_data.rotate_index;
-        }else{
-            this.rotate_index = config.default_rotate_ind;
-        }
-        this.time_rotate = config.period_li[this.rotate_index];
         this.pre_phrase_rotate_index = this.rotate_index;
         this.allow_slider_input = true;
 
-        this.typed = "";
-        this.typed_versions = [];
         this.full_init = false;
         this.fetched_words = false;
         this.prediction_status = '';
@@ -84,22 +64,6 @@ class Keyboard{
         this.in_finished_screen = false;
         this.init_ui();
         if (!emoji) this.request_predictions();
-    }
-
-    /**
-     * Continues the construction process after the Promises from the language model have completed.
-     */
-    continue_init(){
-        this.bc_init = false;
-        this.previous_undo_text = '';
-        this.previous_winner = 0;
-
-        this.bc = new bc.BroderClocks(this);
-        this.full_init=true;
-        this.bc.init_follow_up(this.word_score_prior);
-
-        this.histogram.update(this.bc.clock_inf.kde.dens_li);
-
     }
 
     /**
@@ -197,6 +161,7 @@ class Keyboard{
         }.bind(this);
 
         this.learn_checkbox = document.getElementById("checkbox_learn");
+        this.learn_checkbox.onchange = () => this.bc?.reset_history();
         if (this.prev_data && this.prev_data.learn !== null){
             this.learn_checkbox.checked = this.prev_data.learn;
         }else {
@@ -394,53 +359,22 @@ class Keyboard{
         this.fetched_words = true;
         this.speed_slider.disabled = false;
         if (!this.emoji_keyboard) this.show_status();
-        this.words_li = this.lm?.word_predictions;
-        this.clockgrid.update_word_clocks(this.words_li);
-        this.draw_words();
-
-        if (!this.full_init) {
-            this.continue_init();
-        } else {
+        this.clockgrid.update_word_clocks(this.lm?.word_predictions);
+        if (this.full_init) {
             this.clockface_canvas.clear();
             this.clockgrid.undo_label.draw_text();
-            this.bc.continue_select([this.words_on, this.words_off, this.word_score_prior,
-                this.is_undo, false, false]);
-            if (this.in_tutorial) this.tutorial_manager.update_target();
+        }
+        this.startRound();
+        if (!this.full_init) {
+            this.previous_undo_text = '';
+            this.previous_winner = 0;
+            this.full_init = true;
+            this.histogram.update(this.bc.clock_inf.kde.dens_li);
+        } else if (this.in_tutorial) {
+            this.tutorial_manager.update_target();
         }
         if (this.in_session && this.last_selection != null){
             this.study_manager.save_selection_data(this.last_selection);
-        }
-    }
-
-    init_locs(){
-        // Each key has n_pred reserved word slots followed by the key itself.
-        // Keep the same indices even for empty or ineligible word slots.
-        this.keys_li = this.emoji_keyboard ? kconfig.emoji_key_chars : kconfig.key_chars;
-        this.win_diffs = [];
-        for (const key of this.keys_li) {
-            for (let i = 0; i < this.n_pred; i++) this.win_diffs.push(config.win_diff_base);
-            const high = key === kconfig.mybad_char || key === kconfig.back_char;
-            this.win_diffs.push(high ? config.win_diff_high : config.win_diff_base);
-        }
-        this.clock_centers = this.win_diffs.map(() => [0, 0]);
-    }
-
-    draw_words(){
-        this.words_on = [];
-        this.words_off = [];
-        this.word_score_prior = [];
-        for (const key of this.keys_li.keys()) {
-            const start = key * (this.n_pred + 1);
-            for (let i = 0; i < this.n_pred; i++) {
-                if (this.words_li[key][i]) {
-                    this.words_on.push(start + i);
-                    this.word_score_prior.push(this.lm.word_prediction_probs[key][i]);
-                } else {
-                    this.words_off.push(start + i);
-                }
-            }
-            this.words_on.push(start + this.n_pred);
-            this.word_score_prior.push(this.emoji_keyboard ? 0 : this.lm.key_probs[key]);
         }
     }
 
@@ -478,50 +412,14 @@ class Keyboard{
             window.speechSynthesis.speak(speech);
         }
     }
-    update_text(new_text){
-        this.typed_versions.push(this.typed);
-        this.typed = new_text;
-        console.log("Typed: ", this.typed);
-        this.draw_typed();
-    }
     make_choice(index){
-        const label = this.clockgrid.clocks[index].text;
-        const isWord = index % (this.n_pred + 1) !== this.n_pred;
-        const key = this.keys_li[Math.floor(index / (this.n_pred + 1))];
-        this.previous_winner = index;
-        this.is_undo = !isWord && key === kconfig.mybad_char;
-
-        if (isWord) {
-            const word = label.trimEnd() + ' ';
-            this.update_text(this.left_context + word);
-            this.last_selection = word;
-        } else {
-            this.last_selection = key;
-            if (this.is_undo) {
-                if (this.typed_versions.length) {
-                    this.typed = this.typed_versions.pop();
-                    this.draw_typed();
-                }
-            } else if (key === kconfig.back_char) {
-                if (this.typed) this.update_text(Array.from(this.typed).slice(0, -1).join(''));
-            } else if (key === kconfig.clear_char) {
-                this.update_text('');
-            } else if (kconfig.break_chars.includes(key)) {
-                if (this.tts_checkbox.checked && ['.', '?', '!'].includes(key)) {
-                    this.speak_sentence(this.typed.split(/[.?!]/).pop().trim());
-                }
-                // Move the separator added by a completion after its punctuation.
-                this.update_text(this.typed.endsWith(' ') ? this.typed.slice(0, -1) + key + ' ' : this.typed + key);
-            } else {
-                this.update_text(this.typed + key);
-            }
+        if (this.tts_checkbox.checked && ['.', '?', '!'].includes(this.option(index))) {
+            this.speak_sentence(this.typed.split(/[.?!]/).pop().trim());
         }
-
+        super.make_choice(index);
+        this.draw_typed();
         // Clipboard access can be unavailable or denied independently of editing.
         navigator.clipboard?.writeText?.(this.typed.trim()).catch(() => {});
-        const {left, prefix} = splitContext(this.typed);
-        this.left_context = left;
-        this.lm_prefix = prefix;
         if (this.pause_checkbox.checked) this.start_pause();
         this.highlight_winner(index);
 

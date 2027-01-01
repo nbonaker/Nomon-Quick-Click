@@ -67,6 +67,32 @@ def offsets_and_exclusions(rows):
     return offsets, exclude
 
 
+def repeat_observations(rows, excluded):
+    """Keep each follow-up offset paired with its own readiness interval in ms."""
+    observations = []
+    group = -1
+    for i, row in enumerate(rows):
+        number = int(row["Click Num"])
+        if number == 1:
+            group += 1
+            continue
+        if group in excluded:
+            continue
+        prev = rows[i-1]
+        if (int(prev["Click Num"]) + 1 != number or any(
+                prev[k] != row[k] for k in ("Session Num", "Phrase Num", "Selection Num", "Clock Period (s)"))):
+            continue
+        offset = float(row["Click Time Relative (s)"])
+        dead = float(row["Dead Time (s)"])
+        period = float(row["Clock Period (s)"])
+        noon = dead - offset
+        if 0 < dead <= 15 and noon > 0 and period > 0:
+            observations.append([round(x * 1000, 2) for x in (offset, max(0, noon-period), noon)])
+    if not observations:
+        raise ValueError("No eligible follow-up presses")
+    return observations
+
+
 def study_sum(values):
     # Reproduce the original mixed integer/float sum across Python versions.
     # Clamp endpoints below are integers. The study added the first fractional
@@ -123,7 +149,7 @@ def preparation(rows):
 
 def build(phrases, osf):
     dev = development_set(phrases)
-    offsets, excluded, ranges = {}, {}, {}
+    offsets, excluded, ranges, repeats = {}, {}, {}, {}
     with zipfile.ZipFile(osf) as outer:
         task = io.BytesIO(outer.read("User Data/text_entry_task.zip"))
     with zipfile.ZipFile(task) as archive:
@@ -134,8 +160,10 @@ def build(phrases, osf):
                 raise ValueError(f"Unexpected text-entry data for profile {user}")
             offsets[user], excluded[user] = offsets_and_exclusions(rows)
             ranges[user] = preparation(rows)
-            print(f"{user}  {len(offsets[user])} first presses, {len(excluded[user])} excluded")
-    return dict(dev=dev, offsets=offsets, excluded=excluded, ranges=ranges)
+            repeats[user] = repeat_observations(rows, set(excluded[user]))
+            print(f"{user}  {len(offsets[user])} first presses, {len(excluded[user])} excluded, "
+                  f"{len(repeats[user])} follow-up presses")
+    return dict(dev=dev, offsets=offsets, excluded=excluded, ranges=ranges, repeats=repeats)
 
 
 def main():

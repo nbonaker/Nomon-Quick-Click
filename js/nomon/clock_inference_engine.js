@@ -58,7 +58,8 @@ export class Entropy {
  */
 export class KernelDensityEstimation {
 
-    constructor(time_rotate, past_data = null) {
+    constructor(time_rotate, past_data = null, bandwidth = 'fixed') {
+        this.bandwidth = bandwidth;
         this.dens_li = [];
         this.Z = 0;
         this.ksigma = 0;
@@ -92,7 +93,7 @@ export class KernelDensityEstimation {
 
         if (this.past_data !== null && this.past_data.click_dist !== null && this.past_data.Z !== null &&
             this.past_data.ksigma !== null && this.past_data.ksigma0 !== null) {
-            this.dens_li = this.past_data.click_dist;
+            this.dens_li = this.past_data.click_dist.slice();
             this.Z = this.past_data.Z;
             this.ksigma = this.past_data.ksigma;
             this.ksigma0 = this.past_data.ksigma0;
@@ -121,15 +122,14 @@ export class KernelDensityEstimation {
      * @returns {number}
      */
     ave_sigma_sq(eff_num_points, yLenEff) {
-        var ysum = 0;
-        for (var y_ind = 0; y_ind < yLenEff; y_ind++) {
-            ysum += this.y_li[y_ind];
+        let ysum = 0, y2sum = 0;
+        for (let i = 0; i < yLenEff; i++) {
+            ysum += this.y_li[i];
+            y2sum += this.y_li[i] ** 2;
         }
-        var y2sum = 0;
-        for (var y_ind = 0; y_ind < yLenEff; y_ind++) {
-            ysum += this.y_li[y_ind] ** 2;
-        }
-        var ave_sigma_sq = (this.n_ksigma - yLenEff) * this.ksigma0 * this.ksigma0;
+        // Before the window fills, pad with the initial timing variance.
+        // ksigma0 already includes the bandwidth multiplier.
+        let ave_sigma_sq = (this.n_ksigma - yLenEff) * config.sigma0_sq;
         if (yLenEff > 0) {
             ave_sigma_sq += y2sum - ysum * ysum / yLenEff;
         }
@@ -146,12 +146,9 @@ export class KernelDensityEstimation {
      * @returns {number}
      */
     calc_ksigma(eff_num_points, yLenEff) {
-        var ave_sigma_sq = this.ave_sigma_sq(eff_num_points, yLenEff);
-
-        this.ksigma = this.ns_factor * Math.sqrt(Math.max(0.001, ave_sigma_sq));
-        this.ksigma = this.ksigma0;
-        // console.log(this.ksigma);
-        // console.log(this.ksigma0);
+        this.ksigma = this.bandwidth === 'adaptive'
+            ? this.ns_factor * Math.sqrt(Math.max(0.001, this.ave_sigma_sq(eff_num_points, yLenEff)))
+            : this.ksigma0;
         return this.ksigma;
     }
 
@@ -220,7 +217,7 @@ export class ClockInference {
 
         this.entropy = new Entropy(this);
 
-        this.kde = new KernelDensityEstimation(this.time_rotate, this.past_data);
+        this.kde = new KernelDensityEstimation(this.time_rotate, this.past_data, parent.bandwidth);
 
         this.n_hist = Math.min(200, Math.floor(Math.log(0.02) / Math.log(this.kde.damp)));
 
@@ -268,8 +265,7 @@ export class ClockInference {
      * @param {number} yin - The relative click time in seconds.
      */
     inc_score_inc(yin) {
-        console.log("yin:", yin);
-        if (this.kde.y_li.length > this.n_hist) {
+        if (this.kde.y_li.length >= this.n_hist) {
             this.kde.y_li.pop();
             this.kde.y_ksigma.pop();
         }
@@ -278,7 +274,7 @@ export class ClockInference {
 
         this.kde.increment_dens(yin, this.kde.ksigma);
         this.kde.calc_ksigma(this.n_hist, Math.min(this.kde.n_ksigma, this.kde.y_li.length));
-        this.parent.histogram.update(this.kde.dens_li);
+        this.parent.histogram?.update(this.kde.dens_li);
     }
 
     /**
@@ -310,16 +306,18 @@ export class ClockInference {
      */
     update_dens(new_time_rotate) {
         this.time_rotate = new_time_rotate;
-
-        this.kde.x_li = [];
-        for (var i in this.kde.index_li) {
-            var index = this.kde.index_li[i];
-            this.kde.x_li.push(index * this.time_rotate / config.num_divs_click - this.time_rotate / 2.0);
+        const previous = this.kde;
+        if (previous.time_rotate === new_time_rotate) return;
+        // Bin locations change with speed. Start on a fresh grid and replay
+        // retained offsets in seconds, oldest first, at their original widths.
+        const next = new KernelDensityEstimation(new_time_rotate, null, previous.bandwidth);
+        next.y_li = previous.y_li.slice();
+        next.y_ksigma = previous.y_ksigma.slice();
+        for (let i = next.y_li.length - 1; i >= 0; i--) {
+            next.increment_dens(next.y_li[i], next.y_ksigma[i]);
         }
-        for (var n in this.kde.y_li) {
-            this.kde.increment_dens(this.kde.y_li[n], this.kde.y_ksigma[n]);
-        }
-        this.kde.calc_ksigma(this.n_hist, Math.min(this.kde.n_ksigma, this.kde.y_li.length));
+        next.calc_ksigma(this.n_hist, Math.min(next.n_ksigma, next.y_li.length));
+        this.kde = next;
     }
 
     /**
@@ -402,39 +400,24 @@ export class ClockInference {
      * @param {boolean} is_undo - Whether the previously selected clock was undo.
      */
     learn_scores(is_undo) {
-        var n_hist = this.clock_history.length;
         if (is_undo) {
-            if (n_hist > 1) {
-                this.clock_history.shift();
-                this.clock_history.shift();
-                this.win_history.shift();
-                this.win_history.shift();
-            } else {
-                this.clock_history = [[]];
-                this.win_history = [];
-            }
-        } else if (n_hist > config.learn_delay) {
-            var num_selections = this.clock_history.length;
-            var selection_index = -config.learn_delay;
-            var n_press = this.clock_history[-selection_index].length;
-            var win_index = this.win_history[-selection_index];
-
-            for (var press = 0; press < n_press; press++) {
-                var value = this.clock_history[-selection_index][press][win_index];
+            // Discard the Undo press and the selection it cancels, if pending.
+            this.clock_history.splice(0, 2);
+            this.win_history.splice(0, 2);
+        } else if (this.clock_history.length > config.learn_delay) {
+            const winner = this.win_history[config.learn_delay];
+            for (const press of this.clock_history[config.learn_delay]) {
+                const value = press[winner];
                 this.bc.rel_click_times.push(value);
-                this.inc_score_inc(this.clock_history[-selection_index][press][win_index]);
+                this.inc_score_inc(value);
             }
-
-            // this.save_click_dist();
-
-            for (var index = n_hist - 1; index < config.learn_delay - 1; index--) {
-                this.clock_history.splice(index, 1);
-                this.win_history.splice(index, 1);
-            }
+            // A later Undo must never expose an already learned sample again.
+            this.clock_history.splice(config.learn_delay);
+            this.win_history.splice(config.learn_delay);
         }
 
-        this.clock_history.splice(0, 0, []);
-        this.win_history.splice(0, 0, -1);
+        this.clock_history.unshift([]);
+        this.win_history.unshift(-1);
     }
 
     /**

@@ -41,21 +41,20 @@ export function wordPriors(predictions, prefix) {
     const priors = keys.key_chars.map(() => Array(keys.n_pred).fill(-Infinity));
     const admitted = [];
     const seen = new Set();
-    // Preserve SureClick's alphabetic admission order and the server's rank
-    // within each next-letter group.
-    for (const [key, char] of keys.main_chars.entries()) {
-        let slot = 0;
-        for (const item of predictions) {
-            if (slot >= keys.n_pred || admitted.length >= keys.num_words) break;
-            const word = item.word;
-            if (!word.startsWith(prefix + char) || seen.has(word)) continue;
-            const weight = probabilityOf(item);
-            if (weight <= keys.prob_thres) continue;
-            words[key][slot] = word.length === 1 ? word + ' ' : word;
-            admitted.push({key, slot, weight});
-            seen.add(word);
-            slot++;
-        }
+    // Admit globally by probability, preserving server order on ties. A full
+    // next-letter group does not consume any more of the 17 shared slots.
+    const ranked = predictions.map(item => ({word: item.word, weight: probabilityOf(item)}))
+        .sort((a, b) => b.weight - a.weight);
+    for (const {word, weight} of ranked) {
+        if (admitted.length >= keys.num_words || weight <= keys.prob_thres) break;
+        if (!word.startsWith(prefix) || seen.has(word)) continue;
+        const key = keys.main_chars.indexOf(word.charAt(prefix.length));
+        if (key < 0) continue;
+        const slot = words[key].indexOf('');
+        if (slot < 0) continue;
+        words[key][slot] = word.length === 1 ? word + ' ' : word;
+        admitted.push({key, slot, weight});
+        seen.add(word);
     }
     const total = admitted.reduce((sum, item) => sum + item.weight, 0);
     for (const {key, slot, weight} of admitted) {
@@ -64,20 +63,25 @@ export function wordPriors(predictions, prefix) {
     return {words, priors};
 }
 
+export const keyboardEffect = text => ({type: 'predict-keyboard', left: text, count: 25});
+
+export function formatPredictions(data, prefix) {
+    const {words, priors} = wordPriors(data?.words.predictions ?? [], prefix);
+    return {word_predictions: words, word_prediction_probs: priors,
+        key_probs: characterPriors(data?.characters.predictions ?? [])};
+}
+
 export class LanguageModel {
     constructor(model, onStatus, onMetrics) {
         this.request = createPredictionTransport(new URLSearchParams({model}), onStatus, onMetrics);
     }
 
     predict(text, prefix, ready) {
-        this.request([{type: 'predict-keyboard', left: text, count: 25}], ({data}) => {
+        this.request([keyboardEffect(text)], ({data}) => {
             // A rejected request leaves the editing and spelling clocks usable.
             // Never reuse a prediction list from an earlier spelling.
             this.spellingOnly = !data;
-            const {words, priors} = wordPriors(data?.words.predictions ?? [], prefix);
-            this.word_predictions = words;
-            this.word_prediction_probs = priors;
-            this.key_probs = characterPriors(data?.characters.predictions ?? []);
+            Object.assign(this, formatPredictions(data, prefix));
             ready();
         });
     }

@@ -57,6 +57,25 @@ export function completionRequest(left, count) {
     return {...wordSearch('completion', left, count), input_channel: {complete_prior: 0}};
 }
 
+// SureClick needs both sets of priors for the same exact text before
+// starting a round. One lookahead context returns them atomically.
+export function keyboardRequest(effect) {
+    const {left_context, ...search} = completionRequest(effect.left, effect.count);
+    return {...search, operation: 'lookahead', lane: 'sureclick', deadline_ms: 10000,
+        future_operation: 'both', output_characters: [...alphabet, ' '],
+        future_contexts: [{tag: 'current', left_context}]};
+}
+
+export function keyboardResponse(data, left) {
+    const row = data.futures?.[0];
+    if (row?.tag !== 'current' || row.left_context !== left ||
+        !Array.isArray(row.words?.predictions) || !Array.isArray(row.characters?.predictions) ||
+        !row.characters.predictions.length) {
+        throw new Error('Missing or mismatched keyboard predictions');
+    }
+    return row;
+}
+
 export function wordRequest(effect, completeOnly = false) {
     const {spin} = effect;
     const exact = completeOnly || spin?.length > 0;
@@ -244,20 +263,8 @@ export function createTextSlingerTransport({model = 'subword', server = DEFAULT_
                     respond({type: 'keyboard-response', data: null});
                     continue;
                 }
-                // SureClick needs both sets of priors for the same exact text before
-                // starting a round. One lookahead context returns them atomically.
-                const {left_context, ...search} = completionRequest(effect.left, effect.count);
-                queue({...search, operation: 'lookahead', lane: 'sureclick', deadline_ms: 10000,
-                    future_operation: 'both', output_characters: [...alphabet, ' '],
-                    future_contexts: [{tag: 'current', left_context}]}, data => {
-                    const row = data.futures?.[0];
-                    if (row?.tag !== 'current' || row.left_context !== left_context ||
-                        !Array.isArray(row.words?.predictions) || !Array.isArray(row.characters?.predictions) ||
-                        !row.characters.predictions.length) {
-                        throw new Error('Missing or mismatched keyboard predictions');
-                    }
-                    return [{type: 'keyboard-response', data: row}];
-                }, respond);
+                queue(keyboardRequest(effect), data => [{type: 'keyboard-response',
+                    data: keyboardResponse(data, effect.left)}], respond);
             } else if (effect.type === 'complete-words') {
                 // RCS supplies a fixed prefix in left_context and no noisy letter observations.
                 queue(completionRequest(effect.left, effect.count), data => wordResponse(data, 0), respond);

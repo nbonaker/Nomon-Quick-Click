@@ -1,6 +1,6 @@
-# QuickClick and predictive RCS simulations
+# QuickClick, SureClick and predictive RCS simulations
 
-This runner compares two-switch QuickClick layouts with predictive row-column scanning (RCS). It exercises the [QuickClick engine](../js/oneclick/engine/) and [RCS keyboard](../js/rowcol/rowcol.js) in Node. It does not drive the deployed website. For the changes that affect interpretation of older results, read the [fixes and recovery record](FIXES.md).
+This runner compares two-switch QuickClick layouts, single-switch SureClick and predictive row-column scanning (RCS). It exercises the [QuickClick engine](../js/oneclick/engine/), [SureClick session](../js/nomon/session.js) and [RCS keyboard](../js/rowcol/rowcol.js) in Node. It does not drive the deployed website. For the changes that affect interpretation of older results, read the [fixes and recovery record](FIXES.md).
 
 ## Check a fresh checkout
 
@@ -13,7 +13,7 @@ npm run sim -- plan --families eowfull
 npm run sim -- --help
 ```
 
-Before data preparation, `plan` shows counts only. The tests use synthetic inputs to exercise both keyboards, including literal selection, prediction requests, retries, RCS correction and reporting. Run `npm test` for the shared engine and word-policy regressions.
+Before data preparation, `plan` shows counts only. The tests use synthetic inputs to exercise all three interfaces, including literal selection, prediction requests, repeated presses, retries, correction and reporting. Run `npm test` for the shared engine and word-policy regressions.
 
 ## Prepare the study inputs
 
@@ -33,6 +33,25 @@ npm run sim:prepare -- --phrases /path/to/recommended.txt --osf /path/to/archive
 [Preparation](prepare.py) splits the corpus with seed `20261218`, checks for overlap and retains only the 300 development phrases, 30 per difficulty. It rebuilds the five profiles' timing data. The resulting `test-results/layout-optimization/inputs.json` is local. Keep the source data, caches, traces and reports outside version control.
 
 Run `npm run test:sim` again. The runner checks the split and timing fingerprints. Two additional tests check the archived phrase order and seeds across all three stages and run a previously stalled RCS block. No previous experiment output is required.
+
+## SureClick
+
+SureClick is opt-in. If you prepared the inputs before SureClick support, rerun `npm run sim:prepare` to add the follow-up presses. These commands preview the schedule without running trials.
+
+```sh
+npm run sim -- plan --families sureclick --stage pilot
+npm run sim -- plan --families sureclick
+```
+
+The pilot schedules ten phrase trials at the browser defaults (`sureclick-s5-u0-fixed`). The proposed screen crosses speeds 1–10, uniform weights of 0%, 0.1%, 1%, 5% and 10%, and fixed or adaptive smoothing. That gives 100 configurations and 60,000 trials on the same 60 development phrases, five profiles and two seeds. Use a fresh study name for any live run.
+
+The [simulator](sureclick.mjs) aims for the target word whenever it appears. Otherwise it aims for the next character or the space after the word. Each press updates the scores and repositions the hands. The browser's winning margin determines how many presses a selection takes. Text and Undo history reset each phrase. Learning is enabled and carries across phrases within a block. The final selection's pending samples are accepted at the phrase boundary.
+
+* **New target.** Use the profile's QuickClick first-press offsets and preparation model. Keys use letter preparation and word clocks use prediction preparation. The first menu is ready. Each subsequent selection starts from refreshed predictions with a fixed 200 ms delay that can overlap preparation. One request returns both character and word predictions. The run ends on the final press.
+* **Same target.** Draw a follow-up offset and its paired readiness interval with replacement from that profile. The simulator averages the waiting time over the interval, including any missed noon crossings. Follow-ups incur no prediction delay. The draws are independent and the logs only identify the clock that won, so they cannot establish the intended target or reproduce correlations within a sequence.
+* **Errors.** Try to undo an incorrect selection and restore the preceding text. Re-enter a suffix removed by an accidental Undo. Allow two retries after a spelling begins, then retain the error and continue. Three consecutive missed Undo attempts abandon the target. Additional presses needed for one clock to win do not count as retries.
+
+With `--trace`, each press records the target, phase, sampled offset, modeled elapsed time, prediction delay and winner. Run `npm run test:browser` with a supported browser to compare a scripted simulation with the browser at every press.
 
 ## Run a pilot
 

@@ -19,6 +19,7 @@ class Keyboard{
         this.user_id = user_id;
         this.prev_data = prev_data;
         this.emoji_keyboard = emoji;
+        document.getElementById('prediction-metrics').hidden = emoji;
 
         if (this.emoji_keyboard){
             this.n_pred = 0;
@@ -68,6 +69,10 @@ class Keyboard{
             this.lm = new LanguageModel(this.model, message => {
                 this.prediction_status = message;
                 this.show_status();
+            }, (model, mean, maximum) => {
+                document.getElementById('prediction-model').textContent = model;
+                document.getElementById('latency-mean').textContent = mean === null ? '—' : Math.round(mean);
+                document.getElementById('latency-max').textContent = maximum === null ? '—' : Math.round(maximum);
             });
         }
 
@@ -374,7 +379,7 @@ class Keyboard{
         const message = !this.fetched_words ? 'Loading predictions…' :
             this.lm.spellingOnly ? 'Spelling only until the next selection.' : 'Press ? for help.';
         document.getElementById('info_label').textContent =
-            this.prediction_status || ('SureClick · ' + this.model + ' · ' + message);
+            this.prediction_status || ('SureClick · ' + message);
     }
 
     request_predictions(){

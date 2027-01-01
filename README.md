@@ -234,6 +234,8 @@ For a different prediction server, set `DEFAULT_SERVER` in [the TextSlinger tran
 
 Open [SureClick](http://127.0.0.1:8000/html/keyboard.html) from an allowed origin. Press **Space** as the target clock reaches noon. Repeat on the same target until it wins. Each press adds timing evidence and the hands move to new starting positions. A held key counts once. **Auto speech** reads completed sentences aloud without adding a clock.
 
+The header shows the TextSlinger model and the mean and maximum API latency in milliseconds since page load. Each accepted response counts once, including the initial predictions. The time covers the round trip for both word and character predictions together. Failed and superseded requests are excluded.
+
 This version uses the clock inventory and weighting rules from [NomonWeb `simple`](https://github.com/nbonaker/NomonWeb/tree/8cf69b084ce8e4426a2711287df594f6bc2581d9). It has 35 non-word clocks and up to 17 predictions, at most three per next letter. Undo, Backspace and Clear each have a starting weight of 1/40. Displayed word weights sum to 0.925 when words are available. Character weights are calculated separately. These weights initialize the competition among clocks. They are not probabilities of winning.
 
 After each edit, SureClick sends the exact displayed text, including the current prefix and any trailing space, to TextSlinger. One WebSocket request returns both word and character predictions. The default model is `subword` with word search 8/320. Add `?model=ngram` for the n-gram model. The keyboard considers 25 candidates, admits completions above a 0.8% probability lower bound in next-letter order, and preserves model order within a group. Repeated presses before selection require no prediction requests.

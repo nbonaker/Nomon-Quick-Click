@@ -1,5 +1,5 @@
 import * as keys from './kconfig.js';
-import {createTextSlingerTransport} from '../oneclick/textslinger-transport.mjs';
+import {createPredictionTransport} from '../oneclick/prediction-transport.mjs';
 
 // A completed word replaces only the unfinished suffix. Spaces and punctuation
 // stay in the editor exactly as they were committed, including trailing spaces.
@@ -65,8 +65,8 @@ export function wordPriors(predictions, prefix) {
 }
 
 export class LanguageModel {
-    constructor(model, onStatus) {
-        this.request = createTextSlingerTransport({model, onStatus});
+    constructor(model, onStatus, onMetrics) {
+        this.request = createPredictionTransport(new URLSearchParams({model}), onStatus, onMetrics);
     }
 
     predict(text, prefix, ready) {

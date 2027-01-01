@@ -7,13 +7,16 @@ export async function checkSureClick(browser, origin) {
     page.on('pageerror', e => errors.push(e.message));
     await page.addInitScript(() => {
         Object.defineProperty(navigator, 'clipboard', {value: undefined});
+        window.elapsed = 0;
+        performance.now = () => window.elapsed;
         window.spoken = [];
         speechSynthesis.speak = utterance => spoken.push(utterance.text);
     });
-    let failNext = false;
+    let failNext = false, latency = 120;
+    const metrics = () => page.locator('#prediction-metrics strong, #prediction-metrics span').allTextContents();
     await page.routeWebSocket('wss://textslinger.imagineville.org:8443/api/v1/ws', socket => {
         socket.send(JSON.stringify({version: 1, type: 'ready'}));
-        socket.onMessage(raw => {
+        socket.onMessage(async raw => {
             const req = JSON.parse(raw);
             requests.push(req);
             const context = req.future_contexts[0];
@@ -26,6 +29,7 @@ export async function checkSureClick(browser, origin) {
                 character, probability: {log_lower_bound: Math.log(character === "'" ? 0.1 : 0.03)}
             }));
             const result = {...context, words:{predictions:words}, characters:{predictions:characters}};
+            await page.evaluate(ms => { window.elapsed += ms; }, latency);
             socket.send(JSON.stringify({request_id:req.request_id, revision:req.revision,
                 status:failNext ? 'invalid' : 'ok', data:{futures:[result]}}));
             failNext = false;
@@ -43,6 +47,8 @@ export async function checkSureClick(browser, origin) {
         await ready();
     }
     await open();
+    assert.ok(await page.locator('#prediction-metrics').isVisible());
+    assert.deepEqual(await metrics(), ['subword','120','120']);
     const snapshot = await page.evaluate(() => kb.words_on.map((i,n) => ({
         label: kb.clockgrid.clocks[i].text, prior: Math.exp(kb.word_score_prior[n]),
         score: kb.bc.clock_inf.cscores[i], key: i % (kb.n_pred + 1) === kb.n_pred
@@ -85,7 +91,10 @@ export async function checkSureClick(browser, origin) {
     }
     await page.evaluate(() => window.dispatchEvent(new KeyboardEvent('keydown',{keyCode:32, repeat:true})));
     assert.equal(await page.evaluate(() => kb.bc.abs_click_times.length), 0);
-    for (const [label, text] of [['a','a'],[' ','a '],['b','a b'],[' ','a b '],['c','a b c'],
+    latency = 60;
+    await select('a','a');
+    assert.deepEqual(await metrics(), ['subword','90','120']);
+    for (const [label, text] of [[' ','a '],['b','a b'],[' ','a b '],['c','a b c'],
         ['can','a b can '],['.','a b can. '],['Undo','a b can '],['Undo','a b c']]) {
         await select(label, text);
     }
@@ -94,15 +103,32 @@ export async function checkSureClick(browser, origin) {
     await select('Backspace','a b ');
     await select('Undo','a b c');
     await select('Clear','');
+    const beforeFailure = await metrics();
+    latency = 900;
     failNext = true;
     await select('Undo','a b c');
+    assert.deepEqual(await metrics(), beforeFailure);
     assert.equal(await page.evaluate(() => kb.words_on.length), 35);
+    latency = 210;
     await select('a','a b ca');
+    assert.deepEqual(await metrics(), ['subword','75','210']);
     assert.deepEqual(await page.evaluate(() => kb.words_li.flat().filter(Boolean)), ['can','cat']);
+    await open('?model=ngram');
+    assert.deepEqual(await metrics(), ['ngram','210','210']);
+    for (const width of [1440, 1024, 768]) {
+        await page.setViewportSize({width, height: 900});
+        await page.waitForFunction(() => kb.keygrid_canvas.window_width === innerWidth);
+        assert.ok(await page.evaluate(() => {
+            const box = id => document.getElementById(id).getBoundingClientRect();
+            return box('prediction-metrics').bottom <= box('key_grid').top &&
+                box('speed_slider').width > 60 && box('top_bar_top').width >= document.getElementById('top_bar_top').scrollWidth;
+        }), 'SureClick toolbar fits ' + width);
+    }
     const count = requests.length;
     await open('?emoji=true');
+    assert.ok(await page.locator('#prediction-metrics').isHidden());
     assert.equal(requests.length, count);
     assert.deepEqual(errors, []);
     await page.close();
-    console.log('SureClick multi-click selection, weights, text, speech and Undo passed');
+    console.log('SureClick selection, weights, text, speech, Undo and prediction latency passed');
 }

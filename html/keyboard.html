@@ -22,17 +22,18 @@
     <script data-cfasync="false" type="importmap">
     {
     "imports": {
-        "../js/nomon/broderclocks.js": "../js/nomon/broderclocks.js?v=ff2485c263ab",
-        "../js/nomon/clock_inference_engine.js": "../js/nomon/clock_inference_engine.js?v=ff2485c263ab",
-        "../js/nomon/clock_util.js": "../js/nomon/clock_util.js?v=ff2485c263ab",
-        "../js/nomon/config.js": "../js/nomon/config.js?v=ff2485c263ab",
-        "../js/nomon/info_screens.js": "../js/nomon/info_screens.js?v=ff2485c263ab",
-        "../js/nomon/kconfig.js": "../js/nomon/kconfig.js?v=ff2485c263ab",
-        "../js/nomon/lm.js": "../js/nomon/lm.js?v=ff2485c263ab",
-        "../js/nomon/widgets.js": "../js/nomon/widgets.js?v=ff2485c263ab",
-        "../js/oneclick/engine/keyboard-config.mjs": "../js/oneclick/engine/keyboard-config.mjs?v=ff2485c263ab",
-        "../js/oneclick/textslinger-transport.mjs": "../js/oneclick/textslinger-transport.mjs?v=ff2485c263ab",
-        "../js/oneclick/vendor/textslinger/client.mjs": "../js/oneclick/vendor/textslinger/client.mjs?v=ff2485c263ab"
+        "../js/nomon/broderclocks.js": "../js/nomon/broderclocks.js?v=b3fcf7d319a2",
+        "../js/nomon/clock_inference_engine.js": "../js/nomon/clock_inference_engine.js?v=b3fcf7d319a2",
+        "../js/nomon/clock_util.js": "../js/nomon/clock_util.js?v=b3fcf7d319a2",
+        "../js/nomon/config.js": "../js/nomon/config.js?v=b3fcf7d319a2",
+        "../js/nomon/info_screens.js": "../js/nomon/info_screens.js?v=b3fcf7d319a2",
+        "../js/nomon/kconfig.js": "../js/nomon/kconfig.js?v=b3fcf7d319a2",
+        "../js/nomon/lm.js": "../js/nomon/lm.js?v=b3fcf7d319a2",
+        "../js/nomon/widgets.js": "../js/nomon/widgets.js?v=b3fcf7d319a2",
+        "../js/oneclick/engine/keyboard-config.mjs": "../js/oneclick/engine/keyboard-config.mjs?v=b3fcf7d319a2",
+        "../js/oneclick/prediction-transport.mjs": "../js/oneclick/prediction-transport.mjs?v=b3fcf7d319a2",
+        "../js/oneclick/textslinger-transport.mjs?v=trial1": "../js/oneclick/textslinger-transport.mjs?v=b3fcf7d319a2",
+        "../js/oneclick/vendor/textslinger/client.mjs": "../js/oneclick/vendor/textslinger/client.mjs?v=b3fcf7d319a2"
     }
 }
     </script>
@@ -42,9 +43,19 @@ textarea {
     font-family: "Lucida Console", Monaco, monospace;
     font-size: 20pt ;
 }
+#prediction-metrics { font: 0.875rem/1.35 system-ui, sans-serif; white-space: nowrap; }
+#prediction-metrics .latency-value { display: inline-block; min-width: 4ch; text-align: right; font-variant-numeric: tabular-nums; }
+#top_bar_top { align-items: center; gap: 1.5vw; white-space: nowrap; }
 .slidecontainer {
-    display: inline;
-    width: 100%;
+    display: flex;
+    align-items: center;
+    flex: 1;
+    min-width: 0;
+    gap: 0.4vw;
+}
+@media (max-width: 1020px) {
+    #top_bar_top { flex-wrap: wrap; row-gap: 4px; }
+    #prediction-metrics { flex-basis: 100%; }
 }
 label {
     font-family: Helvetica, sans-serif;
@@ -55,7 +66,8 @@ label {
 
 .slider {
   -webkit-appearance: none;
-  width: 35vw ;
+  flex: 1;
+  min-width: 0;
   height: 25px;
   background: #d3d3d3;
   outline: none;
@@ -121,13 +133,14 @@ label {
 <body scroll="no" style="overflow: hidden">
 
 <div class="container space-between" id="top_bar_top">
-    <div>
-        <div class="slidecontainer">
-            <label for="speed_slider" class="label toprow"><b>Clock Rotation Speed: </b></label>
-            <input type="range" min="1" max="20" value="1" class="slider" id="speed_slider">
-            <label for="speed_slider" class="label toprow"><b><span id="speed_slider_value"></span></b></label>
-<!--            <input class='btn clickable' type="button" id = "tutorial_button" value = "Retrain"/>-->
-        </div>
+    <div id="prediction-metrics" title="Round-trip time for accepted word and character predictions since this page opened">
+        <div>Model <strong id="prediction-model">—</strong></div>
+        <div>API latency · Mean <span class="latency-value" id="latency-mean">—</span> ms · Max <span class="latency-value" id="latency-max">—</span> ms</div>
+    </div>
+    <div class="slidecontainer">
+        <label for="speed_slider" class="label toprow"><b>Clock Rotation Speed: </b></label>
+        <input type="range" min="1" max="20" value="1" class="slider" id="speed_slider">
+        <label for="speed_slider" class="label toprow"><b><span id="speed_slider_value"></span></b></label>
     </div>
     <div>
       <label for="font_dropdown"><b>Font:</b></label>
@@ -271,7 +284,7 @@ Your browser does not support the canvas element.
     });
 </script>
 
-<script data-cfasync="false" type="module" src="../js/nomon/keyboard.js?v=ff2485c263ab"></script>
+<script data-cfasync="false" type="module" src="../js/nomon/keyboard.js?v=b3fcf7d319a2"></script>
 
 </body>
 </html>

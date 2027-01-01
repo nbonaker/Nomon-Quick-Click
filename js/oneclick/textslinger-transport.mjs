@@ -165,9 +165,11 @@ export function createTextSlingerTransport({model = 'subword', server = DEFAULT_
         }
         done?.('accepted', elapsed);
         pending.delete(lane);
-        if (isWordRequest) {
-            if (!lane.startsWith('spin-')) recordLatency(elapsed);
-            if (lane !== 'completion') console.log(label, 'top word predictions', response.data.words.predictions.slice(0, 5).map(item => item.word));
+        // SureClick gets words and characters together in one lookahead reply.
+        // Spin records the whole batch when its last search returns.
+        if (lane === 'sureclick' || (isWordRequest && !lane.startsWith('spin-'))) recordLatency(elapsed);
+        if (isWordRequest && lane !== 'completion') {
+            console.log(label, 'top word predictions', response.data.words.predictions.slice(0, 5).map(item => item.word));
         }
         errors.delete(lane);
         retryDelay = 1000;

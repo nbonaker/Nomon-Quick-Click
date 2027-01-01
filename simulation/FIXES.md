@@ -136,6 +136,14 @@ Learn now gates both the collection and application of timing samples. Once a se
 
 [Preparation](prepare.py) preserves the original first-press data and adds 6,043 eligible follow-ups from A, B, C, D and F. It excludes the same suspect selections as the first-press filter, requires consecutive presses within a selection at the same period, and drops intervals outside (0, 15] seconds or with no positive time to noon. For each press, subtract its signed offset from the inter-press time to locate noon. Assume readiness was uniform between the preceding crossing (clamped at zero) and that noon. The [timing model](README.md#sureclick) keeps the interval paired with its offset.
 
+### SureClick simulator frame rounding
+
+In the original screen at `f598447`, ten blocks stalled at the 100-press limit. Each stall began with a simulated press 1.4 seconds after repositioning. At speed 7 this happened 100 ms before noon, and at speed 9 it happened 180 ms after noon. Subtracting 35 simulated frames of 40 ms left a rounding error of about −2.22 × 10⁻¹⁶ seconds. A competing clock at frame zero then indexed timing bin −1, leaving its score undefined and preventing a winner. The browser measures elapsed time from timestamps and does not perform this subtraction.
+
+The [simulator](sureclick.mjs) now clamps a negative frame remainder to zero only within floating-point rounding tolerance. It preserves signed press offsets, rejects invalid timing and stops immediately on a nonfinite active score. The 100-press limit is unchanged. [Regression tests](sureclick.test.mjs) cover both speeds and check that the competing clock uses bin zero.
+
+We [regenerated the full screen](README.md#sureclick) offline on the 2070 using the saved predictions and the same settings, phrases, profiles and seeds. All 60,000 trials completed and reproduced exactly on a second replay. The fix recovered ten blocks. Of the 5,990 previously complete blocks, 5,818 were identical, 169 changed only in the recorded calibration and three changed in modeled time and press count (five fewer presses and 10.31 seconds less in total). No previously completed phrase changed its final text.
+
 ## Modeling choices to hold fixed in comparisons
 
 - **Participants.** A, B, C, D and F are modeled separately. E did not perform text entry. G was left out of this comparison because of much greater timing variability. Aggregate results describe this selected group.

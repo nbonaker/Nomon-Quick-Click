@@ -43,7 +43,14 @@ npm run sim -- plan --families sureclick --stage pilot
 npm run sim -- plan --families sureclick
 ```
 
-The pilot schedules ten phrase trials at the browser defaults (`sureclick-s5-u0-fixed`). The proposed screen crosses speeds 1–10, uniform weights of 0%, 0.1%, 1%, 5% and 10%, and fixed or adaptive smoothing. That gives 100 configurations and 60,000 trials on the same 60 development phrases, five profiles and two seeds. Use a fresh study name for any live run.
+The pilot schedules ten phrase trials at the browser defaults (`sureclick-s5-u0-fixed`). The screen crosses speeds 1–10, uniform weights of 0%, 0.1%, 1%, 5% and 10%, and fixed or adaptive smoothing. That gives 100 configurations and 60,000 trials on the same 60 development phrases, five profiles and two seeds. Use a fresh study name for any live run.
+
+To regenerate the screen after the [frame rounding fix](FIXES.md#sureclick-simulator-frame-rounding), use the original prediction cache and prepared inputs. Check that `unresolved.json` is empty after replay. Verification checks reproducibility and can also reproduce a failed block.
+
+```sh
+npm run sim -- screen --families sureclick --name sureclick-corrected --offline --parallel
+npm run sim -- verify --name sureclick-corrected --parallel
+```
 
 The [simulator](sureclick.mjs) aims for the target word whenever it appears. Otherwise it aims for the next character or the space after the word. Each press updates the scores and repositions the hands. The browser's winning margin determines how many presses a selection takes. Text and Undo history reset each phrase. Learning is enabled and carries across phrases within a block. The final selection's pending samples are accepted at the phrase boundary.
 

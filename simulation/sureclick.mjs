@@ -23,13 +23,23 @@ export function repeatCost({offset,lo,hi},period,phase) {
 export function aim(session,id,offset) {
     const bc=session.bc, inf=bc.clock_inf, cu=inf.clock_util;
     const turn=cu.num_divs_time, period=turn*tick;
+    assert(Number.isFinite(offset),'Invalid SureClick press offset');
     let elapsed=period/2-cu.cur_hours[id]*tick+offset;
     while(elapsed<0)elapsed+=period;
     const ticks=Math.floor(elapsed/tick);
+    // At a frame boundary, e.g. 1.4 - 35 * 0.04, rounding can put the
+    // press just before the frame we already advanced to. A clock on
+    // frame zero would then read histogram bin -1. Keep early presses
+    // intact and clamp only the roundoff in the within-frame time.
+    const remainder=elapsed-ticks*tick;
+    assert(remainder>=-Number.EPSILON*Math.max(1,elapsed),'Invalid SureClick frame remainder');
     for(const i of inf.clocks_on)cu.cur_hours[i]=(cu.cur_hours[i]+ticks)%turn;
     bc.latest_time=0;
     session.previous_winner=null;
-    bc.select(elapsed-ticks*tick);
+    bc.select(Math.max(0,remainder));
+    for(const i of inf.clocks_on){
+        if(!Number.isFinite(inf.cscores[i]))throw Error('Nonfinite SureClick score for clock '+i);
+    }
     return session.previous_winner;
 }
 

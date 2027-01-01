@@ -1,11 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {simulateSureClick, repeatCost} from './sureclick.mjs';
+import {aim, simulateSureClick, repeatCost} from './sureclick.mjs';
 import {sureClickVariants} from './design.mjs';
 import {repeatDraw, repeatHash, users} from './input.mjs';
 import {runBlock} from './trial.mjs';
-import {keyboardEffect} from '../js/nomon/lm.js';
+import {formatPredictions, keyboardEffect} from '../js/nomon/lm.js';
+import {SureClickSession} from '../js/nomon/session.js';
 import {payload} from './cache.mjs';
 
 const grid=JSON.parse(readFileSync(new URL('grid.json',import.meta.url)));
@@ -36,6 +37,36 @@ test('follow-up timing integrates missed noon opportunities without a prediction
     assert.equal(repeatCost({...interval,offset:0.25},2,0),2.25);
     assert.equal(repeatCost({...interval,offset:-0.25},2,0),2.25);
     assert.equal(repeatCost({lo:3.5,hi:4,offset:0},2,0),5);
+});
+
+function sessionAtBoundary(speed) {
+    const session=new SureClickSession({speed});
+    session.lm=formatPredictions(null,'');
+    session.startRound();
+    const {clock_util:cu,clocks_on:[target,other]}=session.bc.clock_inf;
+    // After 35 frames the competing hand wraps to frame zero.
+    cu.cur_hours[target]=0;
+    cu.cur_hours[other]=cu.num_divs_time-35;
+    return {session,target,other};
+}
+
+for(const [speed,offset] of [[7,-0.1],[9,0.18]]){
+    test('a press at 1.4 seconds keeps all scores finite at speed '+speed,()=>{
+        const {session,target,other}=sessionAtBoundary(speed);
+        const inf=session.bc.clock_inf;
+        const prior=inf.cscores[other];
+        aim(session,target,offset);
+        assert.equal(inf.clock_locs.at(-1)[other],-inf.time_rotate/2);
+        assert.equal(inf.cscores[other],prior+Math.log(inf.kde.dens_li[0]/inf.kde.Z));
+        assert.ok(inf.clocks_on.every(i=>Number.isFinite(inf.cscores[i])));
+    });
+}
+
+test('SureClick rejects invalid timing and scores on the offending press',()=>{
+    const {session,target,other}=sessionAtBoundary(7);
+    assert.throws(()=>aim(session,target,NaN), /offset/);
+    session.bc.clock_inf.cscores[other]=NaN;
+    assert.throws(()=>aim(session,target,0.05), /score/);
 });
 
 test('each selection waits once, rephases after presses, and can commit a completion',async()=>{

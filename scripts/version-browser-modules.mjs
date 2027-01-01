@@ -1,4 +1,4 @@
-// Refresh both static keyboards together. Each browser import has its own cache key,
+// Refresh the static keyboards together. Each browser import has its own cache key,
 // including imports that already have an older query string in the source.
 import {createHash} from 'node:crypto';
 import {readFileSync, writeFileSync} from 'node:fs';
@@ -34,7 +34,7 @@ function collect(name) {
     return {file, html, entry, imports};
 }
 
-const pages = ['rowcol.html','oneclick.html'].map(collect);
+const pages = ['rowcol.html','oneclick.html','keyboard.html'].map(collect);
 const digest = createHash('sha256');
 for (const name of [...sources.keys()].sort()) {
     digest.update(name).update('\0').update(sources.get(name)).update('\0');

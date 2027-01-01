@@ -239,7 +239,7 @@ export class InfoScreen {
             rect_x + font_height, rect_y + font_height*2.5);
         this.info_canvas.ctx.fillText("Sound: A bell will sound when you press.",
             rect_x + font_height, rect_y + font_height*3.7);
-        this.info_canvas.ctx.fillText("TTS: Written sentences are spoken out loud.",
+        this.info_canvas.ctx.fillText("Auto speech reads completed sentences aloud.",
             rect_x + font_height, rect_y + font_height*4.9);
     }
     draw_histogram_info(){

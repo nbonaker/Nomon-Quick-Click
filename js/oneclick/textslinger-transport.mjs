@@ -97,6 +97,13 @@ export function createTextSlingerTransport({model = 'subword', server = DEFAULT_
             connect();
         }, retryDelay);
         retryDelay = Math.min(15000, retryDelay * 2);
+        // The multi-click keyboard can still spell using its letter clocks.
+        // Don't replay a fallback round and change the priors mid-selection.
+        const keyboard = pending.get('sureclick');
+        if (keyboard) {
+            pending.delete('sureclick');
+            keyboard.respond({type: 'keyboard-response', data: null});
+        }
     }
 
     async function send(connection, job) {
@@ -153,6 +160,7 @@ export function createTextSlingerTransport({model = 'subword', server = DEFAULT_
             onStatus(errors.get(lane));
             // An invalid result for one length must not disable every Enter target.
             if (lane.startsWith('spin-')) job.respond({type: 'prediction-response', data: {prefix: [], best: []}});
+            if (lane === 'sureclick') job.respond({type: 'keyboard-response', data: null});
             return;
         }
         done?.('accepted', elapsed);
@@ -229,6 +237,25 @@ export function createTextSlingerTransport({model = 'subword', server = DEFAULT_
                     queue(wordRequest(effect, true), data => [{...result, data: decode(data)[0].data}],
                         respond, () => respond(result));
                 }
+            } else if (effect.type === 'predict-keyboard') {
+                if (retryTimer !== null) {
+                    respond({type: 'keyboard-response', data: null});
+                    continue;
+                }
+                // SureClick needs both sets of priors for the same exact text before
+                // starting a round. One lookahead context returns them atomically.
+                const {left_context, ...search} = completionRequest(effect.left, effect.count);
+                queue({...search, operation: 'lookahead', lane: 'sureclick', deadline_ms: 10000,
+                    future_operation: 'both', output_characters: [...alphabet, ' '],
+                    future_contexts: [{tag: 'current', left_context}]}, data => {
+                    const row = data.futures?.[0];
+                    if (row?.tag !== 'current' || row.left_context !== left_context ||
+                        !Array.isArray(row.words?.predictions) || !Array.isArray(row.characters?.predictions) ||
+                        !row.characters.predictions.length) {
+                        throw new Error('Missing or mismatched keyboard predictions');
+                    }
+                    return [{type: 'keyboard-response', data: row}];
+                }, respond);
             } else if (effect.type === 'complete-words') {
                 // RCS supplies a fixed prefix in left_context and no noisy letter observations.
                 queue(completionRequest(effect.left, effect.count), data => wordResponse(data, 0), respond);

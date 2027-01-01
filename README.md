@@ -230,6 +230,16 @@ Apache serves the keyboard at `https://quickclick.imagineville.org/`. The browse
 
 For a different prediction server, set `DEFAULT_SERVER` in [the TextSlinger transport](js/oneclick/textslinger-transport.mjs) to its HTTP(S) origin. The bundled [PredictionClient](js/oneclick/vendor/textslinger/client.mjs) comes from textslinger-server’s `textslinger_server/web/client.js`.
 
+### SureClick (multi-click Nomon)
+
+Open [SureClick](http://127.0.0.1:8000/html/keyboard.html) from an allowed origin. Press **Space** as the target clock reaches noon. Repeat on the same target until it wins. Each press adds timing evidence and the hands move to new starting positions. A held key counts once. **Auto speech** reads completed sentences aloud without adding a clock.
+
+This version uses the clock inventory and weighting rules from [NomonWeb `simple`](https://github.com/nbonaker/NomonWeb/tree/8cf69b084ce8e4426a2711287df594f6bc2581d9). It has 35 non-word clocks and up to 17 predictions, at most three per next letter. Undo, Backspace and Clear each have a starting weight of 1/40. Displayed word weights sum to 0.925 when words are available. Character weights are calculated separately. These weights initialize the competition among clocks. They are not probabilities of winning.
+
+After each edit, SureClick sends the exact displayed text, including the current prefix and any trailing space, to TextSlinger. One WebSocket request returns both word and character predictions. The default model is `subword` with word search 8/320. Add `?model=ngram` for the n-gram model. The keyboard considers 25 candidates, admits completions above a 0.8% probability lower bound in next-letter order, and preserves model order within a group. Repeated presses before selection require no prediction requests.
+
+This version applies the calculated weights on the first selection and matches the apostrophe and punctuation weights to the displayed clocks. The apostrophe, letters and space use model probabilities with a 1% floor before normalization. Undo restores the previous editor snapshot and requests predictions for that text. The next selection after Undo starts with equal scores. If prediction fails, the keyboard clears the word choices and allows spelling with the remaining clocks.
+
 ### Predictive row-column scanning (RCS)
 
 Open [RCS with three predictions](http://127.0.0.1:8000/html/rowcol.html?words=3) from an origin allowed by the prediction server above. Use the **Predictions** menu or set `?words=1` through `?words=7`. The default is seven, including when the setting is invalid. Changing the menu updates the URL, keeps the typed text and restarts the scan with fresh predictions. Only the top row changes size. The letter and editing keys stay in place.
@@ -530,9 +540,9 @@ This replay measures simulated selections. The original Houston runs of `top` an
 
 ## Updating browser modules
 
-After editing JavaScript loaded by QuickClick or RCS, run `npm run version:modules` and commit both generated HTML changes with the JavaScript. The command follows relative imports, re-exports and literal dynamic imports from each page's entry point. It derives one version from the contents of both module trees, including shared TextSlinger code. No build step is required to serve the checked-in pages.
+After editing JavaScript loaded by QuickClick, SureClick or RCS, run `npm run version:modules` and commit all generated HTML changes with the JavaScript. The command follows relative imports, re-exports and literal dynamic imports from each page's entry point. It derives one version from all three module trees, including shared TextSlinger code. No build step is required to serve the checked-in pages.
 
-Deploy changed JavaScript first, then `html/oneclick.html` and `html/rowcol.html`. Keep query strings in the CDN cache key and serve the HTML fresh. Each imported file has its own cache entry, so refreshing just the page URL can leave old dependencies in use.
+Deploy changed JavaScript first, then `html/oneclick.html`, `html/keyboard.html` and `html/rowcol.html`. Keep query strings in the CDN cache key and serve the HTML fresh. Each imported file has its own cache entry, so refreshing just the page URL can leave old dependencies in use.
 
 `npm test` checks the generated URLs without writing files. `npm run test:browser` checks that Chrome requests exactly the versioned modules for each keyboard, including QuickClick's experiment mode.
 

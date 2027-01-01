@@ -108,7 +108,7 @@ export class BroderClocks {
      * @param {Array<number>} clock_score_prior - the prior probabilities from the language model of the clocks currently on.
      */
     init_follow_up(clock_score_prior) {
-        this.init_round(false, false, clock_score_prior);
+        this.init_round(false, true, clock_score_prior);
 
         this.clock_inf.clock_history = [[]];
         this.clock_inf.win_history = [-1];

@@ -3,22 +3,17 @@ export var mybad_char = '@';
 export var break_chars = ['.', ',', '?', '!'];
 export var back_char = '#';
 export var clear_char = '$';
-export var tts_char = '~';
 
 
 // TEXT KEYBOARD PARAMETERS
-/**
- * A list of all characters and options available for selection on the text keyboard.
- * @type {Array<string>}
- */
-export var key_chars = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'k', 'l', 'm', 'n', 'o', 'p', 'q', 'r', 's', 't',
-                   'u', 'v', 'w', 'x', 'y', 'z', '.', ',', '!', '?', '\'', '#', '$', '@', ' ', '~'];
 /**
  * A list of all characters that can draw word predictions from the language model
  * @type {Array<string>}
  */
 export var main_chars = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'k', 'l', 'm', 'n', 'o', 'p', 'q', 'r', 's', 't',
                    'u', 'v', 'w', 'x', 'y', 'z', '\''];
+// ClockGrid draws the apostrophe with the letters, before the punctuation unit.
+export const key_chars = [...main_chars, '.', ',', '!', '?', back_char, clear_char, mybad_char, space_char];
 /**
  * A 2D Array denoting where each character and option should appear on the keygrid for the text keyboard.
  * @type {string[][]}
@@ -103,12 +98,7 @@ export var undo_prob = 1.0 / 40;
  */
 export var back_prob = 1.0 / 40;
 /**
- * Prior probability for the TTS option.
- * @type {number}
- */
-export var tts_prob = 1.0 / 40;
-/**
  * remaining, non-special probability used to weight the priors from the language model.
  * @type {number}
  */
-export var rem_prob = 1.0 - undo_prob - back_prob*2 - tts_prob;
+export var rem_prob = 1.0 - undo_prob - back_prob*2;

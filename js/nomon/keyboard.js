@@ -4,15 +4,7 @@ import * as infoscreen from './info_screens.js';
 import * as kconfig from './kconfig.js';
 import * as config from './config.js';
 import * as bc from './broderclocks.js';
-import * as lm from './lm.js';
-
-import {makeCorsRequest} from "../cors_request.js";
-
-function log_add_exp(a_1, a_2){
-    var b = Math.max(a_1, a_2);
-    var sum =  b + Math.log(Math.exp(a_1 - b)+Math.exp(a_2-b));
-    return sum;
-}
+import {LanguageModel, splitContext} from './lm.js';
 
 /**
  * The main class that orchestrates the interactive aspects of the keyboard.
@@ -44,7 +36,7 @@ class Keyboard{
 
         window.addEventListener('keydown', function (e) {
             e.preventDefault();
-            if (e.keyCode === 32) {
+            if (e.keyCode === 32 && !e.repeat) {
                 this.on_press();
             }
         }.bind(this), false);
@@ -67,17 +59,17 @@ class Keyboard{
         this.allow_slider_input = true;
 
         this.typed = "";
-        this.btyped = "";
-        this.ctyped = [];
-        this.context = "";
-        this.old_context_li = [""];
-        this.last_add_li = [0];
-        this.skip_hist = false;
-        this.last_selection;
-
-        this.full_init=false;
+        this.typed_versions = [];
+        this.full_init = false;
         this.fetched_words = false;
-        this.lm = new lm.LanguageModel(this);
+        this.prediction_status = '';
+        if (!emoji) {
+            this.model = params.get('model') || 'subword';
+            this.lm = new LanguageModel(this.model, message => {
+                this.prediction_status = message;
+                this.show_status();
+            });
+        }
 
         this.start_tutorial = first_load;
         this.in_info_screen = first_load;
@@ -85,26 +77,17 @@ class Keyboard{
         this.in_tutorial = false;
         this.in_finished_screen = false;
         this.init_ui();
+        if (!emoji) this.request_predictions();
     }
 
     /**
      * Continues the construction process after the Promises from the language model have completed.
      */
     continue_init(){
-        this.draw_words();
-        this.typed_versions = [];
-
-        console.log(this.words_on);
-
-
         this.bc_init = false;
         this.previous_undo_text = '';
         this.previous_winner = 0;
 
-        if (!this.emoji_keyboard) {
-            this.gen_word_prior(false);
-        }
-        //
         this.bc = new bc.BroderClocks(this);
         this.full_init=true;
         this.bc.init_follow_up(this.word_score_prior);
@@ -118,6 +101,7 @@ class Keyboard{
      */
     init_ui(){
         this.speed_slider = document.getElementById("speed_slider");
+        this.speed_slider.disabled = !this.emoji_keyboard;
         this.speed_slider_output = document.getElementById("speed_slider_value");
         this.speed_slider_output.innerHTML = this.rotate_index;
         this.speed_slider.value = this.rotate_index;
@@ -261,7 +245,7 @@ class Keyboard{
             this.init_info_screen();
         }
         if (this.emoji_keyboard){
-            this.continue_init();
+            this.on_word_load();
         }
     }
     init_info_screen(){
@@ -386,249 +370,73 @@ class Keyboard{
         this.winner_clock.draw_face();
     }
 
-    /**
-     * Triggers the process of redrawing the word clocks and labels after the Language Model updates.
-     */
+    show_status(){
+        const message = !this.fetched_words ? 'Loading predictions…' :
+            this.lm.spellingOnly ? 'Spelling only until the next selection.' : 'Press ? for help.';
+        document.getElementById('info_label').textContent =
+            this.prediction_status || ('SureClick · ' + this.model + ' · ' + message);
+    }
+
+    request_predictions(){
+        this.fetched_words = false;
+        this.show_status();
+        this.lm.predict(this.typed, this.lm_prefix, () => this.on_word_load());
+    }
+
     on_word_load(){
         this.fetched_words = true;
-        this.clockgrid.update_word_clocks(this.lm.word_predictions);
+        this.speed_slider.disabled = false;
+        if (!this.emoji_keyboard) this.show_status();
+        this.words_li = this.lm?.word_predictions;
+        this.clockgrid.update_word_clocks(this.words_li);
+        this.draw_words();
 
         if (!this.full_init) {
             this.continue_init();
-        }
-        else{
-            this.draw_words();
+        } else {
             this.clockface_canvas.clear();
             this.clockgrid.undo_label.draw_text();
-            this.gen_word_prior(false);
-            var results = [this.words_on, this.words_off, this.word_score_prior, this.is_undo, this.is_equalize, this.skip_hist];
-            this.bc.continue_select(results);
-
-            if (this.in_tutorial){
-                this.tutorial_manager.update_target();
-            }
+            this.bc.continue_select([this.words_on, this.words_off, this.word_score_prior,
+                this.is_undo, false, false]);
+            if (this.in_tutorial) this.tutorial_manager.update_target();
         }
-
         if (this.in_session && this.last_selection != null){
             this.study_manager.save_selection_data(this.last_selection);
         }
     }
+
     init_locs(){
-        var key_chars;
-        if (this.emoji_keyboard){
-            key_chars = kconfig.emoji_key_chars;
-        } else {
-            key_chars = kconfig.key_chars;
-        }
-        this.N_rows = key_chars.length;
-        this.N_keys_row = [];
-        this.N_keys = 0;
-        this.N_alpha_keys = 0;
-        var row;
-        var col;
-        for (row = 0; row < this.N_rows; row++){
-
-            if (this.emoji_keyboard){
-                var n_keys = 1;
-            } else {
-                var n_keys = key_chars[row].length;
-            }
-            for (col = 0; col < n_keys; col++){
-                if (!(key_chars[row] instanceof Array)){
-                    if (kconfig.main_chars.includes(key_chars[row][col]) && (key_chars[row].length == 1)){
-                        this.N_alpha_keys = this.N_alpha_keys + 1;
-                    }
-                    else if ((key_chars[row] == kconfig.space_char) && (key_chars[row].length == 1)){
-                        this.N_alpha_keys = this.N_alpha_keys + 1;
-                    }
-                    else if (key_chars[row] == kconfig.break_chars[1] && (key_chars[row].length == 1)) {
-                        this.N_alpha_keys = this.N_alpha_keys + 1;
-                    }
-                }
-            }
-
-            this.N_keys_row.push(n_keys);
-            this.N_keys += n_keys;
-        }
-
-        // var word_clock_offset = 7 * kconfig.clock_rad;
-        // var rect_offset = word_clock_offset - kconfig.clock_rad;
-        // var word_offset = 8.5 * kconfig.clock_rad;
-        // var rect_end = rect_offset + kconfig.word_w;
-
-        this.clock_centers = [];
+        // Each key has n_pred reserved word slots followed by the key itself.
+        // Keep the same indices even for empty or ineligible word slots.
+        this.keys_li = this.emoji_keyboard ? kconfig.emoji_key_chars : kconfig.key_chars;
         this.win_diffs = [];
-        this.word_locs = [];
-        this.char_locs = [];
-        this.rect_locs = [];
-        this.keys_li = [];
-        this.keys_ref = [];
-        var index = 0;
-        var word = 0;
-        var key = 0;
-
-        this.w_canvas = 0;
-        this.index_to_wk = [];
-        for (row = 0; row < this.N_rows; row++){
-            this.w_canvas = Math.max([this.w_canvas, this.N_keys_row[row] * (6 * kconfig.clock_rad + kconfig.word_w)]);
-            for (col = 0; col < this.N_keys_row[row]; col ++){
-
-                for (var i=0; i< this.n_pred; i++){
-                    // predictive words
-                    this.clock_centers.push([0, 0]);
-                    // win diffs
-                    this.win_diffs.push(config.win_diff_base);
-                    // word position
-                    this.word_locs.push([0, 0]);
-                    // indices
-                    this.index_to_wk.push(word);
-                }
-
-                index += this.n_pred;
-                word += this.n_pred;
-
-                // key character
-                // reference to index of key character
-                var key_char = key_chars[row][col];
-                this.keys_li.push(key_chars[row][col]);
-                this.keys_ref.push(index);
-                this.index_to_wk.push(key);
-                // key character position
-                this.char_locs.push([0, 0]);
-                //  clock position for key character
-                this.clock_centers.push([0, 0]);
-                //  win diffs
-                if ((key_char == kconfig.mybad_char) || (key_char == kconfig.yourbad_char) || (
-                        key_char == kconfig.back_char)){
-                    this.win_diffs.push(config.win_diff_high);
-                }
-                else{
-                    this.win_diffs.push(config.win_diff_base);
-                }
-                index += 1;
-                key += 1;
-            }
+        for (const key of this.keys_li) {
+            for (let i = 0; i < this.n_pred; i++) this.win_diffs.push(config.win_diff_base);
+            const high = key === kconfig.mybad_char || key === kconfig.back_char;
+            this.win_diffs.push(high ? config.win_diff_high : config.win_diff_base);
         }
+        this.clock_centers = this.win_diffs.map(() => [0, 0]);
     }
-    draw_words() {
-        this.words_li = this.lm.word_predictions;
-        this.word_freq_li = this.lm.word_prediction_probs;
-        this.key_freq_li = this.lm.key_probs;
 
-        this.word_id = [];
-        this.word_pair = [];
-        var word = 0;
-        var index = 0;
-        var windex = 0;
+    draw_words(){
         this.words_on = [];
         this.words_off = [];
-        this.word_list = [];
-
-        var len_con = this.context.length;
-        var key;
-        var pred;
-        var word_str;
-        for (key = 0; key < this.N_alpha_keys; key++){
-            for (pred = 0; pred < this.n_pred; pred++){
-                word_str = this.words_li[key][pred];
-                var len_word = word_str.length;
-
-                this.word_pair.push([key, pred]);
-                if (word_str == '') {
-                    this.words_off.push(index);
-                }
-                else{
-                    this.words_on.push(index);
-                }
-                windex += 1;
-                word += 1;
-                index += 1;
-            }
-            this.words_on.push(index);
-            this.word_pair.push([key,]);
-            index += 1;
-        }
-        for (key = this.N_alpha_keys; key < this.N_keys; key++){
-            for (pred =0; pred < this.n_pred; pred++) {
-                word_str = this.words_li[key][pred];
-                this.word_pair.push([key, pred]);
-                this.words_off.push(index);
-                index += 1;
-            }
-            this.words_on.push(index);
-            this.word_pair.push([key,]);
-            index += 1;
-        }
-    }
-
-    /**
-     * Formats the word and character probabilities from the language model for use in the inference module. If the user selected undo, the prior is initialized as uniform.
-     * @param {boolean} undo - Whether the previous round selected the undo option.
-     */
-    gen_word_prior(undo){
         this.word_score_prior = [];
-        var N_on = this.words_on.length;
-
-        var index;
-        var i;
-        var key;
-        var pred;
-        var prob;
-        var pair;
-
-        if (!undo) {
-            for (i in this.words_on) {
-                index = this.words_on[i];
-                pair = this.word_pair[index];
-                //  word case
-                if (pair.length == 2) {
-                    key = pair[0];
-                    pred = pair[1];
-                    prob = this.word_freq_li[key][pred] + Math.log(kconfig.rem_prob);
-                    this.word_score_prior.push(prob);
+        for (const key of this.keys_li.keys()) {
+            const start = key * (this.n_pred + 1);
+            for (let i = 0; i < this.n_pred; i++) {
+                if (this.words_li[key][i]) {
+                    this.words_on.push(start + i);
+                    this.word_score_prior.push(this.lm.word_prediction_probs[key][i]);
                 } else {
-                    key = pair[0];
-                    if (this.emoji_keyboard){
-                        prob = Math.log(1/60);
-                    } else {
-                        prob = this.key_freq_li[key];
-                    }
-
-                    // prob = prob + Math.log(kconfig.rem_prob);
-                    // if (this.keys_li[key] == kconfig.mybad_char) {
-                    //     prob = Math.log(kconfig.undo_prob);
-                    // }
-                    // if (this.keys_li[key] == kconfig.back_char) {
-                    //     prob = Math.log(kconfig.back_prob);
-                    // }
-                    // if (this.keys_li[key] == kconfig.clear_char) {
-                    //     prob = Math.log(kconfig.undo_prob);
-                    // }
-
-                    this.word_score_prior.push(prob);
+                    this.words_off.push(start + i);
                 }
             }
-        } else {
-            for (i in this.words_on) {
-                index = this.words_on[i];
-                pair = this.word_pair[index];
-                if (pair.length == 1) {
-                    key = pair[0]
-                    if (this.keys_li[key] == kconfig.mybad_char || this.keys_li[key] == kconfig.yourbad_char) {
-                        prob = kconfig.undo_prob;
-                        this.word_score_prior.push(Math.log(prob));
-                    } else {
-                        this.word_score_prior.push(-Infinity);
-                    }
-                } else {
-                    this.word_score_prior.append(-Infinity);
-                }
-            }
+            this.words_on.push(start + this.n_pred);
+            this.word_score_prior.push(this.emoji_keyboard ? 0 : this.lm.key_probs[key]);
         }
     }
-    /**
-     *
-     */
+
     draw_typed(){
         var undo_text;
         if (this.typed_versions.length > 1) {
@@ -670,200 +478,48 @@ class Keyboard{
         this.draw_typed();
     }
     make_choice(index){
-        var is_undo = false;
-        var is_equalize = false;
-        var is_backspace = false;
-
-        var new_char = null;
-        var new_word = null;
-        var selection = null;
-
-        // // # now pause (if desired)
-        // if self.pause_set == 1:
-        //     self.on_pause()
-        //     self.mainWidget.pause_timer.start(kconfig.pause_length)
-
-        // # highlight winner
+        const label = this.clockgrid.clocks[index].text;
+        const isWord = index % (this.n_pred + 1) !== this.n_pred;
+        const key = this.keys_li[Math.floor(index / (this.n_pred + 1))];
         this.previous_winner = index;
-        // this.highlight_winner(index);
+        this.is_undo = !isWord && key === kconfig.mybad_char;
 
-        var i;
-        // # if selected a key
-        if ((index - this.n_pred) % (this.n_pred + 1) == 0){
-            new_char = this.clockgrid.clocks[index].text;
-            new_char = new_char.replace("Undo", kconfig.mybad_char);
-            new_char = new_char.replace("Backspace", kconfig.back_char);
-            new_char = new_char.replace("Clear", kconfig.clear_char);
-            new_char = new_char.replace("TTS", kconfig.tts_char);
-            selection = new_char;
-
-
-            // # special characters
-            if (new_char == kconfig.space_char || new_char == '_') {
-                new_char = ' ';
-                this.old_context_li.push(this.context);
-                this.update_text(this.typed.concat(new_char));
-                this.context = "";
-                this.last_add_li.push(1);
-            }
-            else if (new_char == kconfig.mybad_char || new_char == kconfig.yourbad_char){
-
-                if (this.typed_versions.length > 0){
+        if (isWord) {
+            const word = label.trimEnd() + ' ';
+            this.update_text(this.left_context + word);
+            this.last_selection = word;
+        } else {
+            this.last_selection = key;
+            if (this.is_undo) {
+                if (this.typed_versions.length) {
                     this.typed = this.typed_versions.pop();
                     this.draw_typed();
                 }
-                if (new_char == kconfig.yourbad_char) {
-                    is_equalize = true;
-                }
-                new_char = '';
-                is_undo = true;
-            }
-            else if (new_char == kconfig.back_char){
-                is_backspace = true;
-                // # if delete the last character that turn
-                this.old_context_li.push(this.context);
-
-                var lt = this.typed.length;
-                if (lt > 0){
-                    this.btyped = this.btyped.concat(this.typed.charAt(this.typed.length-1));
-                    this.last_add_li.push(-1);
-                    this.update_text(this.typed.slice(0, this.typed.length-1));
-                    lt -= 1;
-                    if (lt == 0) {
-                        this.context = "";
-                    }
-                    else if (this.context.length > 0)
-                        this.context = this.context.slice(0, this.context.length - 1);
-                    // else if (!this.typed[-1].match(/[a-z]/i)) {
-                    //     this.context = "";
-                    // }
-                    // else{
-                    //     i = -1;
-                    //     while ((i >= -lt) && (this.typed[i].match(/[a-z]/i))){
-                    //         i -= 1;
-                    //         this.context = this.typed.splice(i + 1, lt);
-                    //     }
-                    // }
-                }
-                new_char = '';
-            }
-            else if (new_char == kconfig.clear_char) {
-                new_char = ' ';
-                this.old_context_li.push(this.context);
-                this.context = "";
-                this.ctyped.push(this.typed);
-                this.last_add_li.push(-2);
-
+            } else if (key === kconfig.back_char) {
+                if (this.typed) this.update_text(Array.from(this.typed).slice(0, -1).join(''));
+            } else if (key === kconfig.clear_char) {
                 this.update_text('');
-
-                this.clear_text = true;
-            }
-            else if (new_char == kconfig.tts_char) {
-                this.speak_sentence(this.typed);
-                new_char = '';
-                this.last_add_li.push(0);
-            }
-            else if (kconfig.emoji_main_chars.includes(new_char)){
-                console.log("EMOJI");
-                this.old_context_li.push(this.context);
-                this.context.concat(new_char);
-                this.last_add_li.push(new_char.length);
-                this.update_text(this.typed.concat(new_char));
-            }
-            else if (kconfig.main_chars.includes(new_char)) {
-                this.old_context_li.push(this.context);
-                this.context.concat(new_char);
-                this.last_add_li.push(1);
-                this.update_text(this.typed.concat(new_char));
-            }
-            else if (kconfig.break_chars.includes(new_char)) {
-                if (this.tts_checkbox.checked && ['.', '?', '!'].includes(new_char)){
-                    const sentence = this.typed.split(/[.?!]/).pop().trim();
-                    this.speak_sentence(sentence);
+            } else if (kconfig.break_chars.includes(key)) {
+                if (this.tts_checkbox.checked && ['.', '?', '!'].includes(key)) {
+                    this.speak_sentence(this.typed.split(/[.?!]/).pop().trim());
                 }
-                this.old_context_li.push(this.context);
-                this.context = "";
-                this.last_add_li.push(1);
-                this.update_text(this.typed.concat(new_char).replace(/ ([.!?,])/g, "$1 "));
-                // if " " + new_char in self.typed:
-                //     self.last_add_li.concat(2);
-                //     self.typed = self.typed.replace(" " + new_char, new_char + " ");
-            }
-            else{
-                this.old_context_li.push(this.context);
-                this.update_text(this.typed.concat(new_char));
-                this.last_add_li.push(1);
+                // Move the separator added by a completion after its punctuation.
+                this.update_text(this.typed.endsWith(' ') ? this.typed.slice(0, -1) + key + ' ' : this.typed + key);
+            } else {
+                this.update_text(this.typed + key);
             }
         }
-        else{
-            var key = this.index_to_wk[index];
-            var pred = this.index_to_wk[index] % kconfig.n_pred;
-            new_word = this.clockgrid.clocks[index].text;
-            if (!this.emoji_keyboard && new_word.charAt(new_word.length - 1) !== " "){
-                new_word = new_word.concat(" ");
-            }
-            selection = new_word;
-            var context_length = this.lm_prefix.length;
 
-            // if (context_length > 0){
-            //     this.typed = this.typed.slice(context_length, this.typed.length);
-            // }
-            this.update_text(this.left_context.concat(new_word));
-            // this.typed = this.typed.concat(new_word);
-            this.last_add_li.push(new_word.length - this.lm_prefix.length);
-            this.old_context_li.push(this.context);
-            this.context = "";
-        }
-        // # update the screen
-        if (this.context != ""){
-            this.left_context = this.typed.split(0,this.typed.length-this.context.length);
-        }
-        else{
-            this.left_context = this.typed;
-        }
-
-        navigator.clipboard.writeText(this.typed.trim());
-
-        // this.draw_words();
-        this.update_context();
-
-        if (this.pause_checkbox.checked) {
-            this.start_pause();
-        }
+        // Clipboard access can be unavailable or denied independently of editing.
+        navigator.clipboard?.writeText?.(this.typed.trim()).catch(() => {});
+        const {left, prefix} = splitContext(this.typed);
+        this.left_context = left;
+        this.lm_prefix = prefix;
+        if (this.pause_checkbox.checked) this.start_pause();
         this.highlight_winner(index);
 
-        this.is_undo = is_undo;
-        this.is_equalize = is_equalize;
-
-        // # update the word prior
-
-        this.fetched_words = false;
-        this.skip_hist = false;
-
-        this.last_selection = selection;
-
-        if (this.emoji_keyboard){
-            this.on_word_load();
-        } else  {
-            this.lm.update_cache(this.left_context, this.lm_prefix, selection);
-        }
-
-        // return [this.words_on, this.words_off, this.word_score_prior, is_undo, is_equalize];
-    }
-
-    /**
-     * Splits the currently typed text into left context and prefix for the language model. The prefix is the current word being typed, the left context is all the words before the current word.
-     */
-    update_context(){
-        var space_index = this.typed.lastIndexOf(" ");
-        var break_index = -1;
-        for (var break_char_index in kconfig.break_chars){
-            var break_char = kconfig.break_chars[break_char_index];
-            break_index = Math.max(this.typed.lastIndexOf(break_char), break_index);
-        }
-        var context_index = Math.max(break_index, space_index);
-        this.left_context = this.typed.slice(0, context_index+1);
-        this.lm_prefix = this.typed.slice(context_index+1, this.typed.length);
+        if (this.emoji_keyboard) this.on_word_load();
+        else this.request_predictions();
     }
 
     /**
@@ -899,7 +555,7 @@ class Keyboard{
         this.clockhand_canvas.calculate_size();
         this.clockgrid.clocks = [];
         this.clockgrid.generate_layout();
-        this.clockgrid.update_word_clocks(this.words_li);
+        if (this.full_init) this.clockgrid.update_word_clocks(this.words_li);
         for (var clock_ind in this.clockgrid.clocks){
             var clock = this.clockgrid.clocks[clock_ind];
             if (clock != null){
@@ -930,5 +586,5 @@ const font = params.get("font") || 'regular';
 
 setFont(font);
 
-let keyboard = new Keyboard(null, false, emoji, null);
-setInterval(keyboard.animate.bind(keyboard), config.ideal_wait_s*1000);
+export const keyboard = new Keyboard(null, false, emoji, null);
+export const animationTimer = setInterval(keyboard.animate.bind(keyboard), config.ideal_wait_s*1000);

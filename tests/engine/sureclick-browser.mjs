@@ -47,6 +47,7 @@ export async function checkSureClick(browser, origin) {
         await ready();
     }
     await open();
+    assert.equal(await page.evaluate(() => kb.bc.clock_inf.uniformWeight), 0);
     assert.ok(await page.locator('#prediction-metrics').isVisible());
     assert.deepEqual(await metrics(), ['subword','120','120']);
     const snapshot = await page.evaluate(() => kb.words_on.map((i,n) => ({
@@ -113,8 +114,11 @@ export async function checkSureClick(browser, origin) {
     await select('a','a b ca');
     assert.deepEqual(await metrics(), ['subword','75','210']);
     assert.deepEqual(await page.evaluate(() => kb.words_li.flat().filter(Boolean)), ['can','cat']);
-    await open('?model=ngram');
+    await open('?model=ngram&uniformWeight=0.01');
     assert.deepEqual(await metrics(), ['ngram','210','210']);
+    assert.equal(await page.evaluate(() => kb.bc.clock_inf.uniformWeight), 0.01);
+    await select('can', 'can ');
+    await select('Undo', '');
     for (const width of [1440, 1024, 768]) {
         await page.setViewportSize({width, height: 900});
         await page.waitForFunction(() => kb.keygrid_canvas.window_width === innerWidth);
@@ -125,7 +129,8 @@ export async function checkSureClick(browser, origin) {
         }), 'SureClick toolbar fits ' + width);
     }
     const count = requests.length;
-    await open('?emoji=true');
+    await open('?emoji=true&uniformWeight=0.05');
+    assert.equal(await page.evaluate(() => kb.bc.clock_inf.uniformWeight), 0.05);
     assert.ok(await page.locator('#prediction-metrics').isHidden());
     assert.equal(requests.length, count);
     assert.deepEqual(errors, []);

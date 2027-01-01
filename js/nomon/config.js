@@ -19,6 +19,13 @@ export var default_rotate_ind = 5;
  */
 export var num_divs_click = 80;
 
+// At 100% every clock would get identical evidence on every press, so no
+// clock could reach the winning margin. Keep the original scoring as fallback.
+export function parseUniformWeight(raw) {
+    const weight = Number(raw);
+    return weight > 0 && weight < 1 ? weight : 0;
+}
+
 /**
  * Specifies the ideal time in seconds between frame updates.
  * @type {number}

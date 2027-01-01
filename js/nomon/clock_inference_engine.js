@@ -195,6 +195,7 @@ export class ClockInference {
     constructor(parent, bc, past_data = null) {
         this.past_data = past_data;
         this.parent = parent;
+        this.uniformWeight = parent.uniformWeight ?? 0;
         this.bc = bc;
         this.clock_util = new clock_util.ClockUtil(this.parent, this.bc, this);
         this.clocks_li = [];
@@ -226,17 +227,18 @@ export class ClockInference {
     }
 
     /**
-     * Calculates the likelihood that a clock will be chosen, given the
-     * relative click angle around that clock. Note that the input is the click time
-     * converted into the relative angle around the clock, not the actual click time
-     * itself.
+     * Log likelihood of this press relative to a candidate clock's noon.
+     * Both terms are masses per timing bin. Mix only when scoring so the
+     * learned histogram and delayed updates still use the original offsets.
      * @param yin {number} - The relative click time in seconds
-     * @returns {number} - returns the likelihood that a clock will be chosen.
+     * @returns {number} - log likelihood added to this clock's score.
      */
     get_score_inc(yin) {
         var index = Math.floor(config.num_divs_click * (yin / this.time_rotate + 0.5)) % config.num_divs_click;
         if (this.kde.Z != 0) {
-            return Math.log(this.kde.dens_li[index] / this.kde.Z);
+            const learned = this.kde.dens_li[index] / this.kde.Z;
+            const weight = this.uniformWeight;
+            return Math.log((1 - weight) * learned + weight / config.num_divs_click);
         }
         return 1;
     }

@@ -19,6 +19,7 @@ class Keyboard{
         this.user_id = user_id;
         this.prev_data = prev_data;
         this.emoji_keyboard = emoji;
+        this.uniformWeight = config.parseUniformWeight(params.get('uniformWeight'));
         document.getElementById('prediction-metrics').hidden = emoji;
 
         if (this.emoji_keyboard){
@@ -166,8 +167,9 @@ class Keyboard{
             }
 
             this.session_button.onclick = function () {
-                var keyboard_url = "keyboard.html?emoji=".concat((this.emoji_keyboard === false).toString());
-                window.open(keyboard_url, '_self');
+                const url = new URL(window.location.href);
+                url.searchParams.set('emoji', String(!this.emoji_keyboard));
+                window.location.href = url.href;
             }.bind(this);
             document.getElementById("info_label").innerHTML =`<b>Welcome to the Nomon Keyboard! Press ? for help.</b>`;
         }

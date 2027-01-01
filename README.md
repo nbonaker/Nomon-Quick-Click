@@ -242,6 +242,10 @@ After each edit, SureClick sends the exact displayed text, including the current
 
 This version applies the calculated weights on the first selection and matches the apostrophe and punctuation weights to the displayed clocks. The apostrophe, letters and space use model probabilities with a 1% floor before normalization. Undo restores the previous editor snapshot and requests predictions for that text. The next selection after Undo starts with equal scores. If prediction fails, the keyboard clears the word choices and allows spelling with the remaining clocks.
 
+SureClick defaults to `uniformWeight=0`, which scores presses using only the learned timing distribution. Try [SureClick with 1% uniform weight](https://quickclick.imagineville.org/html/keyboard.html?uniformWeight=0.01). Each press then contributes 99% learned timing probability and 1% uniform probability over the rotation. This limits the influence of a badly mistimed press on every competing clock, including words and editing actions. The setting leaves timing adaptation and language model weights unchanged.
+
+Use a fraction from 0 up to, but excluding, 1. Missing or invalid values give the original 0% setting. At 100% all clocks would accumulate equal evidence and no selection could win.
+
 ### Predictive row-column scanning (RCS)
 
 Open [RCS with three predictions](http://127.0.0.1:8000/html/rowcol.html?words=3) from an origin allowed by the prediction server above. Use the **Predictions** menu or set `?words=1` through `?words=7`. The default is seven, including when the setting is invalid. Changing the menu updates the URL, keeps the typed text and restarts the scan with fresh predictions. Only the top row changes size. The letter and editing keys stay in place.
